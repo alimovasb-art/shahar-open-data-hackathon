@@ -1,5 +1,5 @@
 // Environment and benchmark data from free public APIs (no keys).
-//   stats/environment.json  heat (ERA5) and air (CAMS) for the 14 regions and Tashkent's 12 districts;
+//   stats/environment.json  heat (ERA5-Land) and air (CAMS) for the 14 regions and Tashkent's 12 districts;
 //                           regions are sampled at their administrative centre, not the geometric centre
 //   stats/benchmarks.json   Uzbekistan next to its Central Asian neighbours (World Bank WDI)
 // Every figure is computed from an API response. A series the API does not return is
@@ -115,12 +115,14 @@ async function openMeteo(tag, base, query, batchSize, pauseMs) {
   return results;
 }
 
-// ---------------------------------------------------------------- heat (ERA5)
+// ---------------------------------------------------------------- heat (ERA5-Land)
+// The model is pinned. Without models= the archive answers with its "best match", which
+// switches source between 2016 and 2017 and so shifts the second period against the first.
 const HEAT_FROM = 2000, HEAT_TO = 2025;
-console.log('Heat: Open-Meteo archive (ERA5)');
+console.log('Heat: Open-Meteo archive (ERA5-Land)');
 const heatRaw = await openMeteo(
   'heat', 'https://archive-api.open-meteo.com/v1/archive',
-  `start_date=${HEAT_FROM}-01-01&end_date=${HEAT_TO}-12-31&daily=temperature_2m_max&timezone=Asia%2FTashkent`,
+  `start_date=${HEAT_FROM}-01-01&end_date=${HEAT_TO}-12-31&daily=temperature_2m_max&models=era5_land&timezone=Asia%2FTashkent`,
   5, 20_000,
 );
 
@@ -229,7 +231,7 @@ const environment = {
   generatedAt: new Date().toISOString(),
   meta: {
     heat: {
-      source: 'Open-Meteo Historical Weather API (ERA5, Copernicus/ECMWF)',
+      source: 'Open-Meteo Historical Weather API (ERA5-Land, Copernicus/ECMWF)',
       url: 'https://open-meteo.com/en/docs/historical-weather-api',
       licence: 'CC BY 4.0',
       note: `Reanalysis model value at one point per area (see sampling), not a weather-station record. Daily maximum air temperature at 2 m, ${HEAT_FROM}-${HEAT_TO}, days in Asia/Tashkent time. hotDays35/hotDays40 = days per year with Tmax >= 35/40 °C; tmaxJul = mean daily maximum in July; hot35_2000s and hot35_2016_25 = mean hotDays35 per year over 2000-2009 and 2016-2025.`,
