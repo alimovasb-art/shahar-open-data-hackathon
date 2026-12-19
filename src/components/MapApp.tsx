@@ -1,0 +1,359 @@
+"use client";
+
+import Image from "next/image";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { Map as MLMap } from "maplibre-gl";
+import type { Feature, Geometry, MultiPolygon, Polygon } from "geojson";
+import MapView, { maskFor, type AreaLayerFC, type Hover, type LabelFC } from "./MapView";
+import SearchBox, { norm, type SearchItem } from "./SearchBox";
+import { CityPanel, CountryPanel, DistrictPanel, PlacePanel, RegionPanel } from "./Panels";
+import { CityDashboard, CountryDashboard } from "./Dashboard";
+import { loadCountry, loadFacilities, loadFootprints, loadIndex, loadModels, loadPoi, loadRegion, loadTashkent } from "@/lib/data";
+import { kindLabel, kindOne, mapLabel, nameOf, poiName, translate } from "@/lib/i18n";
+import { fmt, signedPct, trendForecast } from "@/lib/format";
+import { classOf, METRIC_SPEC, type Metric } from "@/lib/metrics";
+import type { AreaFC, AreaProps, DataIndex, FacilityData, Lang, ModelsManifest, PoiFC, PoiKind, Selection, TashkentStats } from "@/lib/types";
+import { CAPITAL, POI_KINDS } from "@/lib/types";
+
+type Area = Feature<Geometry, AreaProps>;
+const UZ_BBOX: [number, number, number, number] = [55.9, 37.1, 73.2, 45.6];
+
+const NARROW = "(max-width: 760px)";
+
+function readLang(): Lang {
+  const saved = localStorage.getItem("sp-lang");
+  return saved === "uz" || saved === "en" || saved === "ru" ? saved : "ru";
+}
+
+// links made before the switch to SOATO codes used readable ids
+const LEGACY_REGION: Record<string, string> = {
+  karakalpakstan: "1735", andijan: "1703", bukhara: "1706", jizzakh: "1708", kashkadarya: "1710", navoi: "1712", namangan: "1714",
+  samarkand: "1718", surkhandarya: "1722", syrdarya: "1724", "tashkent-city": "1726", "tashkent-region": "1727", fergana: "1730", khorezm: "1733",
+};
+
+function readHash(): Selection {
+  // no hash (or the older "#r=") is the whole country
+  const h = new URLSearchParams(window.location.hash.slice(1));
+  const r = h.get("r") || null;
+  return { regionId: r ? LEGACY_REGION[r] ?? r : null, districtId: h.get("d") || null, poiId: h.get("p") || null };
+}
+
+function toLayer(fc: AreaFC | null, lang: Lang, metric: Metric, stats: TashkentStats | null, shorts?: Record<string, AreaProps["name"] | undefined>): { areas: AreaLayerFC | null; labels: LabelFC | null } {
+  if (!fc) return { areas: null, labels: null };
+  const areas: AreaLayerFC = {
+    type: "FeatureCollection",
+    features: fc.features.map(f => ({
+      type: "Feature",
+      geometry: f.geometry as Polygon | MultiPolygon,
+      properties: { id: f.properties.id, label: nameOf(f.properties.name, lang), c: classOf(metric, METRIC_SPEC[metric].value(f.properties, stats)) },
+    })),
+  };
+  const labels: LabelFC = {
+    type: "FeatureCollection",
+    features: fc.features.map(f => ({ type: "Feature", geometry: { type: "Point", coordinates: f.properties.center }, properties: { id: f.properties.id, label: mapLabel(f.properties.name, lang, shorts?.[f.properties.id]) } })),
+  };
+  return { areas, labels };
+}
+
+export default function MapApp() {
+  // client-only component (see ClientMap), so the browser state can seed the initial values
+  const [lang, setLang] = useState<Lang>(readLang);
+  const [sel, setSel] = useState<Selection>(readHash);
+  const [country, setCountry] = useState<AreaFC | null>(null);
+  const [poiByRegion, setPoiByRegion] = useState<Record<string, PoiFC | null>>({});
+  const [fpByRegion, setFpByRegion] = useState<Record<string, GeoJSON.FeatureCollection | null>>({});
+  const [models, setModels] = useState<ModelsManifest | null>(null);
+  const [stats, setStats] = useState<TashkentStats | null>(null);
+  const [dataIndex, setDataIndex] = useState<DataIndex | null>(null);
+  const [kinds, setKinds] = useState<Set<PoiKind>>(new Set(POI_KINDS));
+  const [tilt, setTilt] = useState(true);
+  const [hover, setHover] = useState<Hover>(null);
+  const [error, setError] = useState(false);
+  const [allRegions, setAllRegions] = useState<Record<string, AreaFC>>({});
+  const [panelOpen, setPanelOpen] = useState(true);
+  const mapRef = useRef<MLMap | null>(null);
+  const [cameraKey, setCameraKey] = useState(0);
+  const [narrow, setNarrow] = useState(() => window.matchMedia(NARROW).matches);
+  const [cityMetric, setCityMetric] = useState<Metric>("schools");
+  const [facByRegion, setFacByRegion] = useState<Record<string, FacilityData | null>>({});
+  const [dash, setDash] = useState<"city" | "country" | null>(null);
+  const closeDash = useCallback(() => setDash(null), []);
+
+  const t = useCallback((k: Parameters<typeof translate>[1], v?: Record<string, string | number>) => translate(lang, k, v), [lang]);
+
+  /* ---------- boot ---------- */
+  useEffect(() => {
+    loadCountry().then(setCountry).catch(() => setError(true));
+    loadModels().then(setModels).catch(() => setModels(null));
+    loadTashkent().then(setStats).catch(() => setStats(null));
+    loadIndex().then(setDataIndex).catch(() => setDataIndex(null));
+    const mq = window.matchMedia(NARROW);
+    const on = () => setNarrow(mq.matches);
+    mq.addEventListener("change", on);
+    const onHash = () => setSel(readHash());
+    window.addEventListener("hashchange", onHash);
+    return () => { mq.removeEventListener("change", on); window.removeEventListener("hashchange", onHash); };
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.lang = lang === "uz" ? "uz-Latn" : lang;
+    document.title = `Shahar · ${translate(lang, "appSub")}`;
+    localStorage.setItem("sp-lang", lang);
+  }, [lang]);
+
+  // keep the address bar in step, so a view can be shared
+  const go = useCallback((next: Selection) => {
+    setSel(next);
+    setCameraKey(k => k + 1);
+    setPanelOpen(true);
+    const h = new URLSearchParams();
+    if (next.regionId) h.set("r", next.regionId);
+    if (next.districtId) h.set("d", next.districtId);
+    if (next.poiId) h.set("p", next.poiId);
+    const s = h.toString();
+    history.replaceState(null, "", s ? `#${s}` : location.pathname);
+  }, []);
+
+  // region data follows the selection
+  useEffect(() => {
+    if (!sel.regionId) return;
+    const id = sel.regionId;
+    loadRegion(id).then(fc => {
+      if (!fc) return;
+      setAllRegions(a => ({ ...a, [id]: fc }));
+      // an old link may name the district by its readable id
+      const cur = readHash();
+      const d = cur.regionId === id && cur.districtId ? fc.features.find(f => f.properties.slug === cur.districtId) : null;
+      if (d) go({ ...cur, districtId: d.properties.id });
+    }).catch(() => setError(true));
+    loadPoi(id).then(fc => setPoiByRegion(a => ({ ...a, [id]: fc }))).catch(() => setPoiByRegion(a => ({ ...a, [id]: null })));
+    loadFootprints(id).then(fc => setFpByRegion(a => ({ ...a, [id]: fc }))).catch(() => setFpByRegion(a => ({ ...a, [id]: null })));
+    // per-facility figures exist for Tashkent only
+    if (id === CAPITAL) loadFacilities(id).then(fc => setFacByRegion(a => ({ ...a, [id]: fc }))).catch(() => setFacByRegion(a => ({ ...a, [id]: null })));
+  }, [sel.regionId, go]);
+  const region = sel.regionId ? allRegions[sel.regionId] ?? null : null;
+  const pois = sel.regionId ? poiByRegion[sel.regionId] ?? null : null;
+  const footprints = sel.regionId ? fpByRegion[sel.regionId] ?? null : null;
+  const facData = sel.regionId ? facByRegion[sel.regionId] ?? null : null;
+  const facByPoi = useMemo(() => new Map((facData?.items ?? []).filter(i => i.poiId).map(i => [i.poiId!, i])), [facData]);
+
+  /* ---------- derived ---------- */
+  const level = sel.districtId ? "district" : sel.regionId ? "region" : "country";
+  const regionArea = country?.features.find(f => f.properties.id === sel.regionId) ?? null;
+  const districtArea = region?.features.find(f => f.properties.id === sel.districtId) ?? null;
+  const poi = pois?.features.find(f => f.properties.id === sel.poiId) ?? null;
+  const districtPois = useMemo(() => (pois && sel.districtId ? pois.features.filter(f => f.properties.districtId === sel.districtId) : []), [pois, sel.districtId]);
+
+  const isCapital = sel.regionId === CAPITAL;
+  // what the district colours mean: a choice in Tashkent, where official school and kindergarten figures exist
+  const metric: Metric = isCapital ? cityMetric : "growth";
+  const reg = useMemo(() => toLayer(country, lang, "growth", null), [country, lang]);
+  const shorts = useMemo(() => Object.fromEntries((stats?.districts ?? []).map(d => [d.id, d.short])), [stats]);
+  const dis = useMemo(() => toLayer(region, lang, metric, stats, isCapital ? shorts : undefined), [region, lang, metric, stats, shorts, isCapital]);
+  const poiCounts = useMemo(() => {
+    const c = Object.fromEntries(POI_KINDS.map(k => [k, 0])) as Record<PoiKind, number>;
+    for (const f of pois?.features ?? []) c[f.properties.kind]++;
+    return c;
+  }, [pois]);
+
+  const countryTotal = useMemo<Area | null>(() => {
+    if (!country) return null;
+    const pop: Record<string, number> = {};
+    for (const f of country.features) for (const [y, v] of Object.entries(f.properties.population ?? {})) pop[y] = (pop[y] ?? 0) + v;
+    return { type: "Feature", geometry: { type: "Point", coordinates: [0, 0] }, properties: { id: "uz", kind: "republic", name: { ru: "Узбекистан" }, center: [0, 0], bbox: UZ_BBOX, population: pop } };
+  }, [country]);
+
+  const mask = useMemo(() => {
+    if (level === "district" && districtArea) return maskFor([districtArea.geometry as Polygon]);
+    if (level === "region" && regionArea) return maskFor([regionArea.geometry as Polygon]);
+    if (country) return maskFor(country.features.map(f => f.geometry as Polygon));
+    return null;
+  }, [level, districtArea, regionArea, country]);
+
+  const camera = useMemo(() => {
+    const key = `${cameraKey}|${sel.regionId}|${sel.districtId}|${sel.poiId}|${!!region}|${!!pois}|${!!country}`;
+    if (poi) return { center: poi.geometry.coordinates as [number, number], zoom: 17.3, key };
+    if (districtArea) return { bbox: districtArea.properties.bbox, key };
+    if (regionArea) return { bbox: regionArea.properties.bbox, key };
+    return { bbox: UZ_BBOX, key };
+  }, [cameraKey, sel.regionId, sel.districtId, sel.poiId, region, pois, country, poi, districtArea, regionArea]);
+
+  const padding = useMemo(() => (narrow
+    ? { left: 20, right: 20, top: 120, bottom: panelOpen ? Math.round(window.innerHeight * 0.45) : 40 }
+    : { left: panelOpen ? 440 : 40, right: 80, top: 110, bottom: 40 }), [narrow, panelOpen]);
+
+  /* ---------- search ---------- */
+  const loadAllRegions = useCallback(() => {
+    if (!country) return;
+    for (const f of country.features) {
+      const id = f.properties.id;
+      if (!allRegions[id]) loadRegion(id).then(fc => fc && setAllRegions(a => ({ ...a, [id]: fc }))).catch(() => {});
+    }
+  }, [country, allRegions]);
+
+  const searchItems = useMemo<SearchItem[]>(() => {
+    if (!country) return [];
+    const terms = (n: AreaProps["name"]) => norm(Object.values(n ?? {}).join(" "));
+    const items: SearchItem[] = country.features.map(f => ({
+      key: `r:${f.properties.id}`, type: "region", title: nameOf(f.properties.name, lang), sub: translate(lang, "country"),
+      terms: terms(f.properties.name), regionId: f.properties.id,
+    }));
+    for (const [rid, fc] of Object.entries(allRegions)) {
+      const rname = nameOf(country.features.find(f => f.properties.id === rid)?.properties.name, lang);
+      for (const f of fc.features) items.push({
+        key: `d:${rid}/${f.properties.id}`, type: "district", title: nameOf(f.properties.name, lang), sub: rname,
+        terms: terms(f.properties.name), regionId: rid, districtId: f.properties.id,
+      });
+    }
+    if (pois && region && sel.regionId) for (const f of pois.features) {
+      if (!f.properties.name && !f.properties.ref) continue;
+      const d = region.features.find(x => x.properties.id === f.properties.districtId);
+      items.push({
+        key: `p:${f.properties.id}`, type: "poi", title: poiName(f.properties, lang), sub: `${kindOne(lang, f.properties.kind)}${d ? " · " + nameOf(d.properties.name, lang) : ""}`,
+        terms: norm([...Object.values(f.properties.name ?? {}), f.properties.ref ? `№${f.properties.ref} ${f.properties.ref}-maktab` : ""].join(" ")), regionId: sel.regionId, districtId: f.properties.districtId ?? undefined, poiId: f.properties.id,
+      });
+    }
+    return items;
+  }, [country, allRegions, pois, region, sel.regionId, lang]);
+
+  /* ---------- callbacks for the map ---------- */
+  const poiTitle = useCallback((id: string) => {
+    const f = pois?.features.find(x => x.properties.id === id);
+    if (!f) return null;
+    return { title: poiName(f.properties, lang), sub: kindOne(lang, f.properties.kind) };
+  }, [pois, lang]);
+
+  const areaSub = useCallback((kind: "region" | "district", id: string) => {
+    const fc = kind === "region" ? country : region;
+    const f = fc?.features.find(x => x.properties.id === id);
+    if (kind === "district" && f && metric !== "growth") {
+      const v = METRIC_SPEC[metric].value(f.properties, stats);
+      return v == null ? "" : translate(lang, metric === "schools" ? "tipSchools" : "tipKinder", { v: METRIC_SPEC[metric].label(lang, v) });
+    }
+    const fc2 = trendForecast(f?.properties.population);
+    return fc2 ? `${fmt(lang, fc2.latest)} · ${signedPct(lang, fc2.cagr)} ${translate(lang, "growth").toLowerCase()}` : "";
+  }, [country, region, lang, metric, stats]);
+
+  const toggleKind = (k: PoiKind) => setKinds(s => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; });
+
+  /* ---------- breadcrumbs ---------- */
+  const crumbs: Array<{ label: string; to: Selection }> = [{ label: t("country"), to: { regionId: null, districtId: null, poiId: null } }];
+  if (regionArea) crumbs.push({ label: nameOf(regionArea.properties.name, lang), to: { regionId: sel.regionId, districtId: null, poiId: null } });
+  if (districtArea) crumbs.push({ label: nameOf(districtArea.properties.name, lang), to: { regionId: sel.regionId, districtId: sel.districtId, poiId: null } });
+  if (poi) crumbs.push({ label: poiName(poi.properties, lang), to: sel });
+
+  /* ---------- panel ---------- */
+  let panel: React.ReactNode = <div className="p-body"><p className="muted">{error ? t("loadError") : t("loading")}</p></div>;
+  if (country && level === "country") {
+    panel = <CountryPanel lang={lang} regions={country.features} total={countryTotal} onPick={id => go({ regionId: id, districtId: null, poiId: null })} onDashboard={() => setDash("country")} />;
+  } else if (regionArea && level === "region" && region && isCapital) {
+    panel = <CityPanel lang={lang} region={regionArea} districts={region.features} stats={stats} facData={facData} metric={cityMetric} onMetric={setCityMetric}
+      poiCounts={poiCounts} shorts={shorts} onDashboard={() => setDash("city")}
+      onPick={id => go({ regionId: sel.regionId, districtId: id, poiId: null })} onBack={() => go({ regionId: null, districtId: null, poiId: null })} />;
+  } else if (regionArea && level === "region" && region) {
+    panel = <RegionPanel lang={lang} region={regionArea} districts={region.features} onPick={id => go({ regionId: sel.regionId, districtId: id, poiId: null })} onBack={() => go({ regionId: null, districtId: null, poiId: null })} />;
+  } else if (regionArea && districtArea && poi) {
+    panel = <PlacePanel lang={lang} poi={poi} district={districtArea} facility={facByPoi.get(poi.properties.id) ?? null} facData={facData}
+      stats={isCapital ? stats : null} onBack={() => go({ ...sel, poiId: null })} />;
+  } else if (regionArea && districtArea) {
+    panel = <DistrictPanel lang={lang} region={regionArea} district={districtArea} siblings={region?.features ?? []} shorts={isCapital ? shorts : undefined} pois={districtPois} kinds={kinds} onToggleKind={toggleKind} stats={stats} facData={facData}
+      coverage={dataIndex?.regions.find(r => r.id === sel.regionId) ?? null}
+      onPoi={id => go({ ...sel, poiId: id })} onBack={() => go({ regionId: sel.regionId, districtId: null, poiId: null })} />;
+  }
+
+  return (
+    <div className="app">
+      <MapView
+        lang={lang} level={level} sel={sel}
+        regions={reg.areas} regionLabels={reg.labels} districts={dis.areas} districtLabels={level === "region" ? dis.labels : null}
+        mask={mask} pois={pois} footprints={footprints} models={models} kinds={kinds}
+        camera={camera} tilt={tilt} padding={padding}
+        onRegion={id => go({ regionId: id, districtId: null, poiId: null })}
+        onDistrict={id => go({ regionId: sel.regionId, districtId: id, poiId: null })}
+        onPoi={id => go({ ...sel, poiId: id })}
+        onHover={setHover}
+        onMap={m => { mapRef.current = m; if (process.env.NODE_ENV !== "production") (window as unknown as { __map?: MLMap | null }).__map = m; }}
+        poiTitle={poiTitle}
+        areaSub={areaSub}
+      />
+
+      {/* top bar */}
+      <div className="topbar">
+        <div className="brandbox">
+          <Image src="/brand/logo-mark.svg" alt="" width={32} height={32} priority />
+          <div className="brand-txt"><span className="brand-name">Shahar</span><span className="brand-sub">{t("appSub")}</span></div>
+        </div>
+        <SearchBox lang={lang} items={searchItems} onFocus={loadAllRegions}
+          onPick={i => go({ regionId: i.regionId, districtId: i.districtId ?? null, poiId: i.poiId ?? null })} />
+        {(level === "district" || (level === "region" && isCapital)) && (
+          <div className="chips" role="group" aria-label={t("catAria")}>
+            {POI_KINDS.map(k => (
+              <button key={k} className="chip" aria-pressed={kinds.has(k)} onClick={() => toggleKind(k)}>
+                <i style={{ background: `var(--k-${k})` }} aria-hidden="true" />{kindLabel(lang, k)}
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="lang" role="group" aria-label={t("langAria")}>
+          {(["ru", "uz", "en"] as Lang[]).map(l => (
+            <button key={l} lang={l === "uz" ? "uz-Latn" : l} aria-pressed={lang === l} onClick={() => setLang(l)}>{l.toUpperCase()}</button>
+          ))}
+        </div>
+      </div>
+
+      {/* side panel */}
+      <aside className={`panel ${panelOpen ? "is-open" : ""}`} aria-label={crumbs[crumbs.length - 1].label}>
+        <nav className="crumbs" aria-label="breadcrumbs">
+          <ol>
+            {crumbs.map((c, i) => (
+              <li key={i}>
+                {i < crumbs.length - 1
+                  ? <button onClick={() => go(c.to)}>{c.label}</button>
+                  : <span aria-current="location">{c.label}</span>}
+              </li>
+            ))}
+          </ol>
+          {narrow && (
+            <button className="sheet-toggle" aria-expanded={panelOpen} onClick={() => setPanelOpen(o => !o)}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d={panelOpen ? "M6 9l6 6 6-6" : "M6 15l6-6 6 6"} /></svg>
+            </button>
+          )}
+        </nav>
+        <div className="panel-scroll" key={`${level}-${sel.regionId}-${sel.districtId}-${sel.poiId}`}>{panel}</div>
+      </aside>
+
+      {/* map controls */}
+      <div className="controls">
+        <button className="ctl" aria-label={tilt ? t("tilt2d") : t("tilt3d")} title={tilt ? t("tilt2d") : t("tilt3d")} onClick={() => setTilt(v => !v)}>
+          <span className="ctl-3d">{tilt ? "2D" : "3D"}</span>
+        </button>
+        <button className="ctl" aria-label={t("resetNorth")} title={t("resetNorth")} onClick={() => mapRef.current?.easeTo({ bearing: 0, duration: 500 })}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l4 9h-8z" fill="#A63D2A" stroke="none" /><path d="M12 21l-4-9h8z" fill="#9AA7B5" stroke="none" /></svg>
+        </button>
+        <div className="ctl-group">
+          <button className="ctl" aria-label={t("zoomIn")} title={t("zoomIn")} onClick={() => mapRef.current?.zoomIn()}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12" /></svg>
+          </button>
+          <button className="ctl" aria-label={t("zoomOut")} title={t("zoomOut")} onClick={() => mapRef.current?.zoomOut()}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12" /></svg>
+          </button>
+        </div>
+      </div>
+
+      {dash === "city" && regionArea && region && isCapital && (
+        <CityDashboard lang={lang} region={regionArea} districts={region.features} stats={stats} facData={facData} shorts={shorts}
+          onClose={closeDash} onPick={id => { setDash(null); go({ regionId: CAPITAL, districtId: id, poiId: null }); }} />
+      )}
+      {dash === "country" && country && (
+        <CountryDashboard lang={lang} regions={country.features} total={countryTotal} index={dataIndex}
+          onClose={closeDash} onPick={id => { setDash(null); go({ regionId: id, districtId: null, poiId: null }); }} />
+      )}
+
+      {hover && (
+        <div className="tip" style={{ left: hover.x, top: hover.y }} role="presentation">
+          <b>{hover.title}</b>{hover.sub && <span>{hover.sub}</span>}
+        </div>
+      )}
+    </div>
+  );
+}
