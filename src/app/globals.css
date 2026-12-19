@@ -506,6 +506,8 @@ button.btn-ghost { background: var(--paper); font-family: inherit; cursor: point
   .tabbar { margin: -12px -12px 12px; padding: 4px 12px 0; top: -12px; gap: 6px; }
   .dl-btn { padding: 0 8px; }
   .wt { grid-template-columns: minmax(0, 1fr) 96px 14px; }
+  .seg-sm button { min-height: 40px; }
+  button.rb-row { min-height: 40px; }
 }
 
 /* new housing estimate */
