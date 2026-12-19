@@ -149,9 +149,10 @@ function MetricCard({ k, data, areas, profiles, country, lang, onPick, note, ref
   const rows = rowsFor(def, areas, profiles, lang, data);
   if (rows.length < 3) return null;
   // a country figure would mix complete and incomplete map areas
-  const c = country && def.ext !== "access" ? def.get(country) : null;
-  const year = c?.year || profiles.get(rows[0].id)?.pop?.year || "";
-  const firstYear = (() => { const v = def.get(profiles.get(rows[0].id)!); return v?.year ?? year; })();
+  const c0 = country && def.ext !== "access" ? def.get(country) : null;
+  const firstYear = def.get(profiles.get(rows[0].id)!)?.year || c0?.year || "";
+  // a reference from another year would compare different things
+  const c = c0 && (!c0.year || !firstYear || c0.year === firstYear) ? c0 : null;
   return (
     <Card title={ta(lang, def.title)} sub={def.sub ? ta(lang, def.sub, { y: c?.year || firstYear }) : firstYear ? ta(lang, "yearShort", { y: firstYear }) : undefined}>
       <RankBars rows={rows} color={def.color} onPick={onPick} caption={ta(lang, def.title)}
@@ -302,7 +303,7 @@ export function WeightsEditor({ lang, weights, onWeights, available }: { lang: L
 }
 
 /** What one area's score is made of: each counted part on a 0–100 scale, in its own units. */
-export function Parts({ lang, score }: { lang: Lang; score: Score }) {
+export function Parts({ lang, score, caption }: { lang: Lang; score: Score; caption?: string }) {
   const counted = score.parts.filter(p => p.weight > 0 && p.score != null);
   const rest = score.parts.filter(p => !(p.weight > 0 && p.score != null) && (p.weight > 0 || p.value != null));
   const rows: BarRow[] = counted
@@ -310,7 +311,7 @@ export function Parts({ lang, score }: { lang: Lang; score: Score }) {
     .map(p => ({ id: p.key, label: ta(lang, `comp_${p.key}` as AKey), value: p.score! * 100, display: partText(lang, p.key, p.value!), detail: `${fmt(lang, p.score! * 100)} / 100` }));
   return (
     <>
-      <RankBars rows={rows} color="var(--u4)" max={100} caption={ta(lang, "idxPartsSub")} />
+      <RankBars rows={rows} color="var(--u4)" max={100} caption={caption ?? ta(lang, "idxPartsSub")} />
       {rest.length > 0 && (
         <p className="card-note">
           {rest.map((p, i) => <span key={p.key}>{i > 0 && "; "}{ta(lang, `comp_${p.key}` as AKey)}: {p.value == null ? ta(lang, "idxNoData") : `${partText(lang, p.key, p.value)}, ${ta(lang, "idxOff")}`}</span>)}
@@ -341,8 +342,8 @@ function IndexTab({ lang, areas, scores, weights, onWeights, available, focus, o
         <>
           {s && selArea && (
             <Card title={ta(lang, "idxParts", { name: nameOf(selArea.properties.name, lang) })} sub={ta(lang, dk("idxPartsSub"))}>
-              <p className="idx-big"><b>{fmt(lang, s.index ?? 0)}</b><span>/100 · {ta(lang, "rankOf", { r: s.rank, n: rows.length })} · {ta(lang, "idxUsed", { k: s.used, n: COMPONENTS.filter(c => available.has(c.key)).length })}</span></p>
-              <Parts lang={lang} score={s} />
+              <p className="idx-big"><b>{fmt(lang, s.index ?? 0)}</b><span>/100 · {ta(lang, "rankOf", { r: s.rank, n: rows.length })} · {ta(lang, "idxUsed", { k: s.used, n: COMPONENTS.filter(c => available.has(c.key) && (weights[c.key] ?? 0) > 0).length })}</span></p>
+              <Parts lang={lang} score={s} caption={ta(lang, dk("idxPartsSub"))} />
               <button className="btn btn-ghost btn-sm" onClick={() => onPick(sel!)}>{ta(lang, "idxOpen")}</button>
             </Card>
           )}
@@ -417,6 +418,8 @@ export function CountryTabs({ lang, regions, data, scores, weights, onWeights, t
     });
     const y = country?.naturalPer1000?.year ?? "";
     return (
+      <>
+      {city && <p className="tab-lead">{t("regNoteD")}</p>}
       <div className="dash-grid">
         {split.length > 2 && (
           <Card title={t("cGrowthSrc")} sub={t("cGrowthSrcSub", { y })} wide>
@@ -426,6 +429,7 @@ export function CountryTabs({ lang, regions, data, scores, weights, onWeights, t
         )}
         {mc("age")}{mc("kids")}{mc("old")}{!city && mc("urban")}{mc("birth")}
       </div>
+      </>
     );
   } else if (k === "education") {
     const sa = regions.flatMap(a => {
@@ -625,30 +629,37 @@ export function Passport({ lang, id, level, data, peers, parentId, score, onMore
   // school distances only where the region's map is close to complete
   const regionOfMe = level === "region" ? id : parentId;
   const mapOk = (schoolMapShare(data, regionOfMe) ?? 0) >= MAP_COMPLETE;
+  const inCity = level === "district" && parentId === CAPITAL;
   const figs = (level === "region" ? REGION_FIGS : DISTRICT_FIGS).flatMap(k => {
     if (k === "farSchool" && !mapOk) return [];
     const def: Def = DEFS[k];
     const v = def.get(me);
     if (!v) return [];
-    const vals = peers.map(p => profiles.get(p)).map(p => (p ? def.get(p)?.value : undefined)).filter((x): x is number => x != null && isFinite(x));
+    // school distances: ranked only among regions whose school map is near complete, and no country figure
+    const access = k === "farSchool" && level === "region";
+    const peerIds = access ? peers.filter(p => (schoolMapShare(data, p) ?? 0) >= MAP_COMPLETE) : peers;
+    const vals = peerIds.map(p => profiles.get(p)).map(p => (p ? def.get(p)?.value : undefined)).filter((x): x is number => x != null && isFinite(x));
     const rank = vals.length >= 3 ? 1 + vals.filter(x => x > v.value).length : null;
-    const ref = parent ? def.get(parent) : null;
+    const r = parent && !access ? def.get(parent) : null;
+    // the parent's figure only for the same year
+    const ref = r && (!r.year || !v.year || r.year === v.year) ? r : null;
     return [{ k, def, v, rank, n: vals.length, ref }];
   });
   const scored = score?.index != null;
-  const top = scored ? score!.parts.filter(p => p.weight > 0 && p.score != null).sort((a, b) => b.score! * b.weight - a.score! * a.weight).slice(0, 3) : [];
+  // only the parts where the area is in the upper half of its peers
+  const top = scored ? score!.parts.filter(p => p.weight > 0 && p.score != null && p.score >= 0.5).sort((a, b) => b.score! * b.weight - a.score! * a.weight).slice(0, 3) : [];
   const n = peers.length;
-  const refWord = ta(lang, level === "region" ? "passRefCountry" : "passRefRegion");
+  const refWord = ta(lang, level === "region" ? "passRefCountry" : inCity ? "passRefCity" : "passRefRegion");
   return (
     <section className="block">
       <h3>{level === "region" ? ta(lang, "passTitle") : ta(lang, "distFig")}</h3>
-      {level === "district" && <p className="muted small">{ta(lang, "distFigSub", { n })}</p>}
+      {level === "district" && <p className="muted small">{ta(lang, inCity ? "distFigSubC" : "distFigSub", { n })}</p>}
       {scored && (
         <div className="pp-idx">
           <div className="pp-num"><b>{fmt(lang, score!.index!)}</b><small>/100</small></div>
           <div className="pp-lab">
             <span>{level === "region" ? ta(lang, "passIndex") : ta(lang, "idxDistrict")}</span>
-            <small>{ta(lang, level === "region" ? "passIndexSub" : "idxDistrictSub", { r: score!.rank, n })}</small>
+            <small>{ta(lang, level === "region" ? "passIndexSub" : inCity ? "idxDistrictSubC" : "idxDistrictSub", { r: score!.rank, n })} · {ta(lang, "passUsed", { k: score!.used })}</small>
           </div>
           <div className="pp-meter" role="img" aria-label={ta(lang, "idxScore", { v: fmt(lang, score!.index!) })}><i style={{ width: `${score!.index}%` }} /></div>
           {top.length > 0 && (
@@ -659,6 +670,7 @@ export function Passport({ lang, id, level, data, peers, parentId, score, onMore
           )}
         </div>
       )}
+      {figs.some(f => f.rank) && <p className="muted small">{ta(lang, "passRankNote")}</p>}
       <dl className="pp-figs">
         {figs.map(({ k, def, v, rank, n: m, ref }) => (
           <div key={k}>

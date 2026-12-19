@@ -85,6 +85,9 @@ function AreaBars({ items, lang, onPick, title, metric: controlled, stats = null
   const metric: ListMetric = controlled === "urgency" ? "urgency" : toggle ? own : controlled ?? "growth";
   const rows = useMemo(() => areaBars(items, metric, lang, stats, shorts, scoreOf), [items, metric, lang, stats, shorts, scoreOf]);
   const showToggle = toggle && metric !== "urgency";
+  // districts have fewer factors than regions; Tashkent's have school and preschool figures too
+  const lvl = metric === "urgency" && parent && parent.properties.id.length === 4 && parent.properties.id !== "1700" ? (parent.properties.id === CAPITAL ? "C" : "D") : "";
+  const lead = `barLead_${metric}${lvl}` as Key;
   return (
     <section className="block">
       <div className="list-head">
@@ -98,9 +101,9 @@ function AreaBars({ items, lang, onPick, title, metric: controlled, stats = null
           </div>
         )}
       </div>
-      <p className="muted small">{translate(lang, `barLead_${metric}` as Key)} {translate(lang, "pickHint")}</p>
+      <p className="muted small">{translate(lang, lead)} {translate(lang, "pickHint")}</p>
       <RankBars rows={rows} color={METRIC_COLOR[metric]} refLine={metricRef(lang, metric, parent, stats)} onPick={onPick}
-        caption={`${title}: ${translate(lang, `barLead_${metric}` as Key)}`} />
+        caption={`${title}: ${translate(lang, lead)}`} />
     </section>
   );
 }
