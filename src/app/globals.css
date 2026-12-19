@@ -453,3 +453,55 @@ button.rb-row:hover { background: var(--ganch); }
 
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .boot { position: fixed; inset: 0; background: var(--ganch) url("/brand/girih-tile.svg") repeat center / 96px; opacity: .6; }
+
+/* ---------- analytics: tabs, index, passport ---------- */
+.tabs { position: sticky; top: -16px; z-index: 3; display: flex; gap: 2px; margin: -16px -20px 14px; padding: 6px 20px 0; overflow-x: auto; scrollbar-width: none; background: var(--ganch); border-bottom: 1px solid var(--line); }
+.tabs::-webkit-scrollbar { display: none; }
+.tab { flex: none; min-height: 42px; padding: 8px 12px; border: 0; border-bottom: 2px solid transparent; background: none; font-size: 13.5px; color: var(--ink-2); white-space: nowrap; cursor: pointer; }
+.tab:hover { color: var(--ink); }
+.tab[aria-selected="true"] { color: var(--ink); font-weight: 650; border-bottom-color: var(--dome); }
+.tab-lead { max-width: 78ch; margin: 0 0 12px; font-size: 13.5px; line-height: 1.55; color: var(--ink-2); }
+.stack { display: grid; gap: 12px; align-content: start; min-width: 0; }
+.idx-big { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin: 4px 0 6px; }
+.idx-big b { font-size: 30px; line-height: 1; }
+.idx-big span { font-size: 12.5px; color: var(--ink-3); }
+.card .btn-sm, .block .btn-sm { margin-top: 10px; }
+.btn-sm { height: 36px; padding: 0 14px; font-size: 13px; }
+button.btn-ghost { background: var(--paper); font-family: inherit; cursor: pointer; }
+.seg-sm.wrap { display: flex; flex-wrap: wrap; }
+.wts { display: grid; gap: 2px; margin-top: 10px; }
+.wt { display: grid; grid-template-columns: minmax(0, 1fr) 104px 14px; align-items: center; column-gap: 10px; min-height: 40px; padding: 4px 0; border-top: 1px solid var(--line); font-size: 13px; line-height: 1.3; cursor: pointer; }
+.wt small { display: block; font-size: 11.5px; color: var(--ink-3); }
+.wt input { width: 100%; accent-color: var(--dome); cursor: pointer; }
+.wt b { text-align: right; font-variant-numeric: tabular-nums; }
+.wt.is-off span { color: var(--ink-3); }
+.lg { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 2px 0 6px; font-size: 12px; color: var(--ink-2); }
+.lg span { display: inline-flex; align-items: center; gap: 6px; }
+.lg i { width: 12px; height: 10px; border-radius: 2px; }
+.lg i.lg-dot { width: 10px; height: 10px; border-radius: 50%; }
+.split .sp-n { background: #C9713A; border-radius: 0; }
+.split .sp-m { background: var(--lapis); border-radius: 0 4px 4px 0; }
+.db .db-line { position: absolute; top: calc(50% - 1px); height: 2px; background: var(--line-2); }
+.db .db-dot { position: absolute; top: calc(50% - 5px); width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; box-shadow: 0 0 0 2px var(--paper); }
+.db .db-dot.is-from { background: var(--mark-mute); }
+.db .db-dot.is-to { background: var(--u4); }
+.pp-idx { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 6px 14px; margin-top: 6px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r); background: var(--paper); }
+.pp-num b { font-size: 30px; font-weight: 700; line-height: 1; }
+.pp-num small { margin-left: 2px; font-size: 13px; color: var(--ink-3); }
+.pp-lab span { display: block; font-size: 14px; font-weight: 600; }
+.pp-lab small { font-size: 12.5px; color: var(--ink-3); }
+.pp-meter { grid-column: 1 / -1; position: relative; height: 6px; overflow: hidden; border-radius: 3px; background: var(--line); }
+.pp-meter i { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: #A6532A; }
+.pp-top { grid-column: 1 / -1; font-size: 12.5px; color: var(--ink-3); }
+.pp-top ul { margin: 4px 0 0; padding: 0; list-style: none; }
+.pp-top li { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; font-size: 13px; color: var(--ink); }
+.pp-top li b { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pp-figs { margin: 10px 0 0; }
+.pp-figs > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+.pp-figs dt { font-size: 13px; color: var(--ink-2); }
+.pp-figs dd { margin: 0; font-size: 14px; font-weight: 650; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pp-cmp { grid-column: 1 / -1; margin-top: 1px; font-size: 12px; color: var(--ink-3); }
+@media (max-width: 760px) {
+  .tabs { margin: -12px -12px 12px; padding: 4px 12px 0; top: -12px; }
+  .wt { grid-template-columns: minmax(0, 1fr) 96px 14px; }
+}
