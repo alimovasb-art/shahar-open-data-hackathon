@@ -92,7 +92,7 @@ const ru = {
   airNote: "Оценка модели CAMS с шагом около 40 км, а не измерения станций. Модель недооценивает пыль, поэтому цифры ниже оценки Всемирного банка на вкладке «Соседи», посчитанной другим методом. Рекомендация ВОЗ — не выше 5 мкг/м³ в среднем за год.",
   heatNote: "Реанализ ERA5-Land восстанавливает погоду по наблюдениям и модели, один и тот же для всех 26 лет; значения относятся к точке в областном центре. Жарких дней стало больше почти везде, в Фергане, Андижане и Термезе их число почти не изменилось.",
 
-  worldLead: "Узбекистан рядом с соседями по данным Всемирного банка: последний год, за который есть данные по каждой стране.",
+  worldLead: "Узбекистан рядом с соседями по данным Всемирного банка: последний год, за который есть данные по каждой стране. Городское население здесь по оценке ООН, поэтому оно отличается от цифры SIAT на вкладке «Население».",
   higherBetter: "больше — лучше",
   lowerBetter: "меньше — лучше",
 
@@ -315,7 +315,7 @@ const uz: Partial<Record<Key, string>> = {
   airNote: "Bu CAMS modelining taxminan 40 km qadamli bahosi, stansiya oʻlchovlari emas. Model changni kam baholaydi, shuning uchun raqamlar «Qoʻshnilar» boʻlimidagi boshqa usulda hisoblangan Jahon banki bahosidan past. JSST tavsiyasi: yillik oʻrtacha 5 mkg/m³ dan oshmasligi.",
   heatNote: "ERA5-Land reanalizi ob-havoni kuzatuvlar va model asosida tiklaydi, 26 yilning barchasi uchun bir xil; qiymatlar viloyat markazidagi nuqtaga tegishli. Issiq kunlar deyarli hamma joyda koʻpaygan, Fargʻona, Andijon va Termizda deyarli oʻzgarmagan.",
 
-  worldLead: "Jahon banki maʼlumotlariga koʻra Oʻzbekiston qoʻshnilari yonida: har bir mamlakat uchun maʼlumot bor oxirgi yil.",
+  worldLead: "Jahon banki maʼlumotlariga koʻra Oʻzbekiston qoʻshnilari yonida: har bir mamlakat uchun maʼlumot bor oxirgi yil. Shahar aholisi bu yerda BMT baholashi boʻyicha, shuning uchun u «Aholi» boʻlimidagi SIAT raqamidan farq qiladi.",
   higherBetter: "koʻp — yaxshi",
   lowerBetter: "kam — yaxshi",
 
@@ -515,7 +515,7 @@ const en: Partial<Record<Key, string>> = {
   cFar_school: "Live over 2 km from a school",
   cFar_kindergarten: "Over 2 km from a preschool",
   cFarSub: "Share of residents, straight-line distance",
-  accNote: "Straight-line distance from every cell of the WorldPop population grid (100 m, 2020) to the nearest school in OpenStreetMap; real routes are longer. Hatched regions have under 90% of their official schools on the map, so their distances are overstated. Clinics and kindergartens are mapped too sparsely to show.",
+  accNote: "Straight-line distance from every cell of the WorldPop population grid (100 m, 2020) to the nearest school in OpenStreetMap; real routes are longer. Hatched regions have under 90% of their official schools on the map, so their distances are overstated. Clinics and preschools are mapped too sparsely to show.",
   mapShare: "{p} of official schools are on the map",
 
   cHousing: "New housing per 1,000 residents",
@@ -536,7 +536,7 @@ const en: Partial<Record<Key, string>> = {
   airNote: "A CAMS model estimate on a grid of about 40 km, not station measurements. The model underestimates dust, so these figures are below the World Bank estimate on the Neighbours tab, which uses a different method. The WHO guideline is an annual mean of no more than 5 µg/m³.",
   heatNote: "The ERA5-Land reanalysis reconstructs the weather from observations and a model, the same one for all 26 years; values are for a point at the regional capital. Hot days became more frequent almost everywhere; in Fergana, Andijan and Termez their number barely changed.",
 
-  worldLead: "Uzbekistan next to its neighbours, World Bank data: the latest year available for each country.",
+  worldLead: "Uzbekistan next to its neighbours, World Bank data: the latest year available for each country. The urban share here is a UN estimate, so it differs from the SIAT figure on the Population tab.",
   higherBetter: "higher is better",
   lowerBetter: "lower is better",
 
