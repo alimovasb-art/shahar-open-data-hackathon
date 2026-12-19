@@ -44,6 +44,7 @@ const DATASETS = [
   { key: 'age8_15', id: 600, additive: true },
   { key: 'age16_17', id: 607, additive: true },
   { key: 'age65p', id: 1191, additive: true },
+  { key: 'householdSize', id: 1325, note: 'average number of people per household' },
   { key: 'medianAge', id: 4697, note: 'SIAT publishes the average (mean) age of the population, not the median' },
   { key: 'schools', id: 829, additive: true },
   { key: 'pupils', id: 1440, additive: true },
