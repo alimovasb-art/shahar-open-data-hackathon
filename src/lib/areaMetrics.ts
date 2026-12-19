@@ -16,8 +16,10 @@ export const METRIC_COLOR: Record<ListMetric, string> = {
   growth: "#C9713A", population: "#1E3A6B", schools: KIND_COLOR.school, kinder: KIND_COLOR.kindergarten,
 };
 
-/** A short label for charts: no "район", "область", "город". */
+/** A short label for charts: no "район", "область", "город". The capital keeps its "city" mark,
+ *  otherwise "Ташкент" and "Ташкентская" (the region around it) read as the same place. */
 export function chartLabel(a: Area, lang: Lang, shorts?: Record<string, Names | undefined>) {
+  if (a.properties.id === CAPITAL) return translate(lang, "capitalShort");
   const s = mapLabel(a.properties.name, lang, shorts?.[a.properties.id]);
   return lang === "ru" ? s.replace(/\s+область$/, "") : s;
 }

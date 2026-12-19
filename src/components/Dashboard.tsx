@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef } from "react";
 import type { Feature, Geometry } from "geojson";
-import type { AreaProps, DataIndex, FacilityData, Lang, Names, TashkentStats } from "@/lib/types";
+import { CAPITAL, type AreaProps, type DataIndex, type FacilityData, type Lang, type Names, type TashkentStats } from "@/lib/types";
 import { nameOf, translate } from "@/lib/i18n";
 import { compact, fmt, pct, signedPct, trendForecast } from "@/lib/format";
 import { KIND_COLOR } from "@/lib/mapStyle";
@@ -205,6 +205,8 @@ export function CountryDashboard({ lang, regions, total, index, onPick, onClose 
     detail: `${nameOf(x.a.properties.name, lang)}: ${fmt(lang, x.schools)}`,
   }));
   const gRef = metricRef(lang, "growth", total, null);
+  const capital = regions.find(a => a.properties.id === CAPITAL);
+  const cap100 = trendForecast(capital?.properties.population);
   const sRef = country100k ? { value: country100k, label: t("refCountry", { v: fmt(lang, country100k, 1) }) } : null;
   const points = per100k.flatMap(x => {
     const g = trendForecast(x.a.properties.population)?.cagr;
@@ -216,6 +218,7 @@ export function CountryDashboard({ lang, regions, total, index, onPick, onClose 
       <div className="dash-kpis">
         {f && <Tile label={t("population")} value={fmt(lang, f.latest)} sub={t("tileGrowthSub", { g: signedPct(lang, f.cagr) })} />}
         {f && <Tile label={t("forecast2030")} value={compact(lang, f.value)} sub={t("tileForecastSub")} />}
+        {cap100 && f && <Tile label={t("tileCapital")} value={fmt(lang, cap100.latest)} sub={t("tileCapitalSub", { s: pct(lang, cap100.latest / f.latest, 1), g: signedPct(lang, cap100.cagr) })} />}
         {schoolsTotal > 0 && <Tile label={t("tileSchoolsCountry")} value={fmt(lang, schoolsTotal)} sub={country100k ? t("tileSchoolsCountrySub", { n: fmt(lang, country100k, 1), y: year ?? "" }) : undefined} />}
       </div>
       <div className="dash-grid">
