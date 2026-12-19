@@ -455,7 +455,8 @@ button.rb-row:hover { background: var(--ganch); }
 .boot { position: fixed; inset: 0; background: var(--ganch) url("/brand/girih-tile.svg") repeat center / 96px; opacity: .6; }
 
 /* ---------- analytics: tabs, index, passport ---------- */
-.tabs { position: sticky; top: -16px; z-index: 3; display: flex; gap: 2px; margin: -16px -20px 14px; padding: 6px 20px 0; overflow-x: auto; scrollbar-width: none; background: var(--ganch); border-bottom: 1px solid var(--line); }
+.tabbar { position: sticky; top: -16px; z-index: 3; display: flex; align-items: center; gap: 12px; margin: -16px -20px 14px; padding: 6px 20px 0; background: var(--ganch); border-bottom: 1px solid var(--line); }
+.tabs { display: flex; flex: 1; min-width: 0; gap: 2px; overflow-x: auto; scrollbar-width: none; }
 .tabs::-webkit-scrollbar { display: none; }
 .tab { flex: none; min-height: 42px; padding: 8px 12px; border: 0; border-bottom: 2px solid transparent; background: none; font-size: 13.5px; color: var(--ink-2); white-space: nowrap; cursor: pointer; }
 .tab:hover { color: var(--ink); }
@@ -502,7 +503,8 @@ button.btn-ghost { background: var(--paper); font-family: inherit; cursor: point
 .pp-figs dd { margin: 0; font-size: 14px; font-weight: 650; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pp-cmp { grid-column: 1 / -1; margin-top: 1px; font-size: 12px; color: var(--ink-3); }
 @media (max-width: 760px) {
-  .tabs { margin: -12px -12px 12px; padding: 4px 12px 0; top: -12px; }
+  .tabbar { margin: -12px -12px 12px; padding: 4px 12px 0; top: -12px; gap: 6px; }
+  .dl-btn { padding: 0 8px; }
   .wt { grid-template-columns: minmax(0, 1fr) 96px 14px; }
 }
 
@@ -516,3 +518,26 @@ button.btn-ghost { background: var(--paper); font-family: inherit; cursor: point
 .sim-out > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
 .sim-out dt { font-size: 13px; color: var(--ink-2); }
 .sim-out dd { margin: 0; font-size: 18px; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+
+/* downloads */
+.dl { display: flex; flex: none; gap: 6px; padding-bottom: 4px; }
+.dl-btn { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--paper); font: inherit; font-size: 13px; font-weight: 600; color: var(--dome-700); cursor: pointer; }
+.dl-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.dl-btn:hover:not(:disabled) { border-color: var(--dome-300); background: var(--dome-50); }
+.dl-btn:focus-visible { outline: 2px solid var(--dome); outline-offset: 2px; }
+.dl-btn:disabled { opacity: .55; cursor: progress; }
+.dl-status { margin: -6px 0 8px; min-height: 0; font-size: 12.5px; color: var(--ink-2); }
+.dl-status:empty { display: none; }
+
+/* the PDF report is laid out off screen at a fixed width, then captured block by block */
+.report { position: fixed; top: 0; left: -12000px; width: 1040px; padding: 0; background: var(--ganch); pointer-events: none; }
+.report .dash-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+.report .card.wide { grid-column: span 2 !important; }
+.rep-cover { padding: 28px 28px 22px; border-radius: var(--r); background: var(--paper); border: 1px solid var(--line); }
+.rep-cover h1 { margin: 6px 0 6px; font-size: 30px; line-height: 1.15; letter-spacing: -.01em; }
+.rep-cover p { margin: 4px 0 0; font-size: 14px; color: var(--ink-2); }
+.rep-cover .rep-brand { margin: 0; font-size: 13px; font-weight: 700; color: var(--dome-700); }
+.rep-cover .rep-meta { font-size: 12.5px; color: var(--ink-3); max-width: 90ch; }
+.rep-h { margin: 0; padding: 14px 4px 6px; font-size: 24px; line-height: 1.25; letter-spacing: -.01em; background: var(--ganch); }
+/* captured blocks must carry no outer margin, or the capture shifts and crops them */
+.report .rep-tab > *, .report .dash-grid > * { margin: 0 !important; }

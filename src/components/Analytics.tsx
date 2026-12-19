@@ -5,7 +5,8 @@
  * health, housing and income, climate, neighbours) and the passport block in the side panel.
  * Every figure comes from public/data/stats; see lib/analytics.ts for the formulas.
  */
-import { useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { Feature, Geometry } from "geojson";
 import { CAPITAL, type AreaProps, type Lang } from "@/lib/types";
 import { nameOf } from "@/lib/i18n";
@@ -361,10 +362,12 @@ function IndexTab({ lang, areas, scores, weights, onWeights, available, focus, o
 export type DashTab = "overview" | "index" | "people" | "education" | "health" | "living" | "climate" | "world";
 
 /** The analytics tabs: across the regions of the country, or across the districts of Tashkent ("city"). */
-export function CountryTabs({ lang, regions, data, scores, weights, onWeights, tab, onTab, focus, onFocus, onPick, overview, scope = "country" }: {
+export function CountryTabs({ lang, regions, data, scores, weights, onWeights, tab, onTab, focus, onFocus, onPick, overview, scope = "country", title = "", sub = "" }: {
   lang: Lang; regions: Area[]; data: Datasets; scores: Map<string, Score>; weights: Weights; onWeights: (w: Weights) => void;
   tab: DashTab; onTab: (t: DashTab) => void; focus: string | null; onFocus: (id: string) => void; onPick: (id: string) => void; overview: React.ReactNode;
   scope?: "country" | "city";
+  /** the sheet's title and subtitle, repeated on the first page of the PDF */
+  title?: string; sub?: string;
 }) {
   const t: T = (k, v) => ta(lang, k, v);
   const city = scope === "city";
@@ -404,16 +407,16 @@ export function CountryTabs({ lang, regions, data, scores, weights, onWeights, t
   } : {};
   const mc = (k: DefKey, note?: string) => <MetricCard key={k} k={k} data={data} areas={regions} profiles={profiles} country={city && CITY_SRC[k] ? null : country} lang={lang} onPick={onPick} note={note} refKey={refKey} src={CITY_SRC[k]} />;
 
-  let body: React.ReactNode = overview;
-  if (cur === "index") {
-    body = <IndexTab lang={lang} areas={regions} scores={scores} weights={weights} onWeights={onWeights} available={available} focus={focus} onFocus={onFocus} onPick={onPick} dk={dk} />;
-  } else if (cur === "people") {
+  const bodyFor = (k: DashTab): React.ReactNode => {
+  if (k === "index") {
+    return <IndexTab lang={lang} areas={regions} scores={scores} weights={weights} onWeights={onWeights} available={available} focus={focus} onFocus={onFocus} onPick={onPick} dk={dk} />;
+  } else if (k === "people") {
     const split = regions.flatMap(a => {
       const p = profiles.get(a.properties.id)!;
       return p.naturalPer1000 && p.migrationPer1000 ? [{ id: a.properties.id, label: chartLabel(a, lang), natural: p.naturalPer1000.value, migration: p.migrationPer1000.value }] : [];
     });
     const y = country?.naturalPer1000?.year ?? "";
-    body = (
+    return (
       <div className="dash-grid">
         {split.length > 2 && (
           <Card title={t("cGrowthSrc")} sub={t("cGrowthSrcSub", { y })} wide>
@@ -424,14 +427,14 @@ export function CountryTabs({ lang, regions, data, scores, weights, onWeights, t
         {mc("age")}{mc("kids")}{mc("old")}{!city && mc("urban")}{mc("birth")}
       </div>
     );
-  } else if (cur === "education") {
+  } else if (k === "education") {
     const sa = regions.flatMap(a => {
       const s = profiles.get(a.properties.id)!.schoolAge;
       return s ? [{ id: a.properties.id, label: chartLabel(a, lang), value: s.change, display: signedPct(lang, s.change), detail: `${nameOf(a.properties.name, lang)}: ${t("schoolAgeDetail", { now: fmt(lang, s.now), then: fmt(lang, s.target), t: s.targetYear })}` }] : [];
     }).sort((x, y) => y.value - x.value);
     const cs = country?.schoolAge;
     const h = cs ? cs.targetYear - Number(cs.baseYear) : 4;
-    body = (
+    return (
       <div className="dash-grid">
         {sa.length > 2 && cs && (
           <Card title={t("cSchoolAge2030", { t: cs.targetYear })} sub={t("cSchoolAge2030Sub", { h, t: cs.targetYear })}>
@@ -445,25 +448,25 @@ export function CountryTabs({ lang, regions, data, scores, weights, onWeights, t
         {data.acc && data.osm && mc("farSchool", t("accNote"))}
       </div>
     );
-  } else if (cur === "health") {
-    body = (
+  } else if (k === "health") {
+    return (
       <div className="dash-grid">
         {mc("doctors")}{mc("beds")}
       </div>
     );
-  } else if (cur === "living") {
-    body = (
+  } else if (k === "living") {
+    return (
       <div className="dash-grid">
         {mc("housing")}{mc("housingStock")}{mc("wage")}{mc("unemp")}{mc("poverty")}{mc("grp")}{mc("invest")}
         <UtilCard lang={lang} data={data} regions={regions} profiles={profiles} country={country} onPick={onPick} refKey={refKey} />
       </div>
     );
-  } else if (cur === "climate") {
+  } else if (k === "climate") {
     const heat = regions.flatMap(a => {
       const h = profiles.get(a.properties.id)!.hot35Change;
       return h ? [{ id: a.properties.id, label: chartLabel(a, lang), from: h.from, to: h.to }] : [];
     });
-    body = (
+    return (
       <div className="dash-grid">
         {heat.length > 2 && (
           <Card title={t("cHeat")} sub={t("cHeatSub")} wide>
@@ -477,20 +480,81 @@ export function CountryTabs({ lang, regions, data, scores, weights, onWeights, t
         {!data.env && <p className="muted">{t("noEnv")}</p>}
       </div>
     );
-  } else if (cur === "world" && data.bench) {
-    body = <World lang={lang} data={data} />;
+  } else if (k === "world" && data.bench) {
+    return <World lang={lang} data={data} />;
   }
+  return overview;
+  };
+  const body = bodyFor(cur);
 
+  /* ----- downloads: Excel with every figure, PDF with every tab */
+  const [busy, setBusy] = useState<null | "xlsx" | "pdf">(null);
+  const [failed, setFailed] = useState(false);
+  const repRef = useRef<HTMLDivElement>(null);
+  const now = new Date();
+  const stamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const base = `shahar-${city ? "tashkent" : "uzbekistan"}-${stamp}`;
+  const saveXlsx = async () => {
+    if (busy) return;
+    setBusy("xlsx"); setFailed(false);
+    try {
+      const { downloadXlsx } = await import("./exportFiles");
+      await downloadXlsx({ lang, city, title, fileName: `${base}.xlsx`, areas: regions, data, profiles, ref: country, refId: city ? CAPITAL : "1700", scores, weights, available });
+    } catch (e) { console.error(e); setFailed(true); }
+    setBusy(null);
+  };
+  useEffect(() => {
+    if (busy !== "pdf") return;
+    let live = true;
+    (async () => {
+      try {
+        await document.fonts.ready;
+        await new Promise(r => setTimeout(r, 400));
+        if (!repRef.current) throw new Error("report not mounted");
+        const { downloadPdf } = await import("./exportFiles");
+        await downloadPdf(repRef.current, `${base}.pdf`, `${stamp}  ·  siat.stat.uz`);
+      } catch (e) { console.error(e); if (live) setFailed(true); }
+      if (live) setBusy(null);
+    })();
+    return () => { live = false; };
+  }, [busy, base, stamp]);
+
+  const dlIcon = <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19h14" /></svg>;
   return (
     <>
-      <div className="tabs" role="tablist" aria-label={t("tabsAria")} onKeyDown={onKey}>
-        {tabs.map(k => (
-          <button key={k} id={`tab-${k}`} role="tab" aria-selected={cur === k} aria-controls="tab-panel" tabIndex={cur === k ? 0 : -1} className="tab" onClick={() => onTab(k)}>
-            {t(`tab_${k}` as AKey)}
-          </button>
-        ))}
+      <div className="tabbar">
+        <div className="tabs" role="tablist" aria-label={t("tabsAria")} onKeyDown={onKey}>
+          {tabs.map(k => (
+            <button key={k} id={`tab-${k}`} role="tab" aria-selected={cur === k} aria-controls="tab-panel" tabIndex={cur === k ? 0 : -1} className="tab" onClick={() => onTab(k)}>
+              {t(`tab_${k}` as AKey)}
+            </button>
+          ))}
+        </div>
+        <div className="dl" role="group" aria-label={t("dlAria")}>
+          <button className="dl-btn" onClick={saveXlsx} disabled={!!busy} title={t("dlXlsxTitle")} aria-label={t("dlXlsxTitle")}>{dlIcon}{t("dlXlsx")}</button>
+          <button className="dl-btn" onClick={() => { if (!busy) { setFailed(false); setBusy("pdf"); } }} disabled={!!busy} title={t("dlPdfTitle")} aria-label={t("dlPdfTitle")}>{dlIcon}{t("dlPdf")}</button>
+        </div>
       </div>
+      <p className="dl-status" role="status" aria-live="polite">{busy === "xlsx" ? t("dlBusyXlsx") : busy === "pdf" ? t("dlBusyPdf") : failed ? t("dlFail") : ""}</p>
       <div id="tab-panel" role="tabpanel" aria-labelledby={`tab-${cur}`}>{body}</div>
+      {busy === "pdf" && createPortal(
+        <div ref={repRef} className="report" aria-hidden="true" inert>
+          <header className="rep-cover">
+            <p className="rep-brand">Shahar</p>
+            <h1>{title}</h1>
+            {sub && <p>{sub}</p>}
+            <p className="rep-meta">{t("repDate", { d: new Date().toLocaleDateString(lang === "en" ? "en-GB" : lang === "uz" ? "uz-Latn-UZ" : "ru-RU") })}</p>
+            <p className="rep-meta">{t("repSrc")}</p>
+          </header>
+          {tabs.map((k, i) => (
+            <Fragment key={k}>
+              <h2 className="rep-h" data-first={i === 0 ? "1" : undefined}>{t(`tab_${k}` as AKey)}</h2>
+              <div className="rep-tab">{bodyFor(k)}</div>
+            </Fragment>
+          ))}
+        </div>,
+        document.body,
+      )}
     </>
   );
 }

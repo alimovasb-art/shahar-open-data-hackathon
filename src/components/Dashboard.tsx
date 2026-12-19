@@ -121,7 +121,7 @@ export function CityDashboard({ lang, region, districts, stats, facData, shorts,
 
   return (
     <Sheet lang={lang} title={cap(t("dashTitle", { name: nameOf(region.properties.name, lang) }))} sub={t("dashSubCity", { n: districts.length })} onClose={onClose}>
-      <CountryTabs scope="city" lang={lang} regions={districts} data={data} scores={scores} weights={weights} onWeights={onWeights}
+      <CountryTabs scope="city" title={cap(t("dashTitle", { name: nameOf(region.properties.name, lang) }))} sub={t("dashSubCity", { n: districts.length })} lang={lang} regions={districts} data={data} scores={scores} weights={weights} onWeights={onWeights}
         tab={tab} onTab={onTab} focus={focus} onFocus={onFocus} onPick={onPick} overview={<>
       <div className="dash-kpis">
         {f && <Tile label={t("population")} value={fmt(lang, f.latest)} sub={t("tilePopSub", { g: signedPct(lang, f.cagr), f: compact(lang, f.value) })} />}
@@ -224,7 +224,7 @@ export function CountryDashboard({ lang, regions, total, index, onPick, onClose,
 
   return (
     <Sheet lang={lang} title={t("dashTitle", { name: t("country") })} sub={t("dashSubCountry", { n: regions.length })} onClose={onClose}>
-      <CountryTabs lang={lang} regions={regions} data={data} scores={scores} weights={weights} onWeights={onWeights}
+      <CountryTabs title={t("dashTitle", { name: t("country") })} sub={t("dashSubCountry", { n: regions.length })} lang={lang} regions={regions} data={data} scores={scores} weights={weights} onWeights={onWeights}
         tab={tab} onTab={onTab} focus={focus} onFocus={onFocus} onPick={onPick} overview={<>
       <div className="dash-kpis">
         {f && <Tile label={t("population")} value={fmt(lang, f.latest)} sub={t("tileGrowthSub", { g: signedPct(lang, f.cagr) })} />}

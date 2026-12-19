@@ -18,6 +18,8 @@ export type IndicatorsFile = {
 
 export type EnvArea = {
   center?: [number, number];
+  /** where the area was sampled: the regional capital, from OpenStreetMap */
+  samplePoint?: { name: Names }; elevation?: number;
   hotDays35?: Years; hotDays40?: Years; tmaxJul?: Years;
   hot35_2000s?: number; hot35_2016_25?: number;
   pm25?: Years; pm10?: Years; pm25DaysOver15?: Years;
