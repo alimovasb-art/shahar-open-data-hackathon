@@ -1,0 +1,92 @@
+{
+  "_comment": "Hand-transcribed aggregate figures. Each value was read in the cited page on 2026-12-19. No per-facility or per-district kindergarten queue is published anywhere we could open without login, so kindergartenQueue stays null. Checked again on 2026-12-19: the article states no school year for the 141k shortage and no age group for the 79.2% coverage; the 253k children figure was dropped because it was not confirmed in the page text.",
+  "sources": [
+    {
+      "id": "s5",
+      "title": "Работающие детсады попали в перечень приватизации (охват дошкольным образованием по районам Ташкента, дефицит мест)",
+      "publisher": "Gazeta.uz, со ссылкой на хокимият Ташкента и презентацию президенту 14.10.2026",
+      "url": "https://www.gazeta.uz/ru/2026/10/16/kindergartens/",
+      "asOf": "2026-10-16",
+      "licence": null
+    },
+    {
+      "id": "s6",
+      "title": "В Узбекистане около 1,7 млн детей ожидают места в детсадах",
+      "publisher": "UzDaily, со ссылкой на заключение Счётной палаты по проекту бюджета на 2027 год",
+      "url": "https://www.uzdaily.uz/ru/v-uzbekistane-okolo-17-mln-detei-ozhidaiut-mesta-v-detsadakh/",
+      "asOf": "2026-12-04",
+      "licence": null
+    }
+  ],
+  "city": {
+    "kindergartenQueue": null,
+    "kindergartenQueueNote": "Не публикуется ни по городу, ни по районам, ни по отдельным садам. Очередь ведётся в закрытой системе (my.gov.uz, нужен вход).",
+    "kindergartenPlaceShortage": {
+      "value": 65000,
+      "asOf": "2026-10",
+      "source": "s5"
+    },
+    "kindergartenPlacesPlannedBy2030": {
+      "value": 40000,
+      "asOf": "2026-10",
+      "source": "s5"
+    },
+    "preschoolCoveragePct": {
+      "value": 79.2,
+      "asOf": "2026-10",
+      "source": "s5"
+    },
+    "preschoolCoverageTarget2030Pct": {
+      "value": 92,
+      "asOf": "2026-10",
+      "source": "s5"
+    },
+    "schoolPlaceShortage": {
+      "value": 141000,
+      "asOf": "2026-10",
+      "source": "s5"
+    },
+    "schoolPlaceShortageForecast2030": {
+      "value": 212000,
+      "asOf": "2026-10",
+      "source": "s5"
+    },
+    "nationalKindergartenQueue": {
+      "value": 1700000,
+      "asOf": "2026-12",
+      "source": "s6",
+      "note": "Вся страна, не Ташкент."
+    }
+  },
+  "districtCoverage": {
+    "_note": "Охват дошкольным образованием, %, данные хокимията в пересказе Gazeta.uz. 2026 — плановое значение. Опубликованы не все районы.",
+    "sergeli": {
+      "2023": 125.3,
+      "2026": 75.1
+    },
+    "yakkasaroy": {
+      "2023": 124,
+      "2026": 96.8
+    },
+    "bektemir": {
+      "2023": 115,
+      "2026": 74.8
+    },
+    "yashnobod": {
+      "2023": 48.5,
+      "2026": 74.1
+    },
+    "shayxontohur": {
+      "2026": 57.9
+    },
+    "yangihayot": {
+      "2026": 68.1
+    },
+    "yunusobod": {
+      "2026": 70.5
+    },
+    "mirzo-ulugbek": {
+      "2026": 92.1
+    }
+  }
+}
