@@ -1,0 +1,145 @@
+{
+  "school": {
+    "url": "/models/school.glb",
+    "sizeMeters": 36,
+    "orientation": [
+      0,
+      0,
+      90
+    ],
+    "translation": [
+      0,
+      0,
+      0
+    ],
+    "source": "https://poly.pizza/m/ftnL_OvlkCx",
+    "sourceTitle": "Schoolhouse",
+    "author": "Poly by Google",
+    "licence": "CC BY 3.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by/3.0/",
+    "attribution": "\"Schoolhouse\" by Poly by Google (https://poly.pizza/m/ftnL_OvlkCx), CC BY 3.0 — modified (recoloured, rescaled)"
+  },
+  "kindergarten": {
+    "url": "/models/kindergarten.glb",
+    "sizeMeters": 26,
+    "orientation": [
+      0,
+      0,
+      90
+    ],
+    "translation": [
+      0,
+      0,
+      0
+    ],
+    "source": "https://poly.pizza/m/75V_MLvKMqM",
+    "sourceTitle": "House",
+    "author": "Poly by Google",
+    "licence": "CC BY 3.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by/3.0/",
+    "attribution": "\"House\" by Poly by Google (https://poly.pizza/m/75V_MLvKMqM), CC BY 3.0 — modified (recoloured, rescaled)"
+  },
+  "clinic": {
+    "url": "/models/clinic.glb",
+    "sizeMeters": 34,
+    "orientation": [
+      0,
+      0,
+      90
+    ],
+    "translation": [
+      0,
+      0,
+      0
+    ],
+    "source": "https://poly.pizza/m/asNvyjkcSG1",
+    "sourceTitle": "Hospital",
+    "author": "Poly by Google",
+    "licence": "CC BY 3.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by/3.0/",
+    "attribution": "\"Hospital\" by Poly by Google (https://poly.pizza/m/asNvyjkcSG1), CC BY 3.0 — modified (main block only, recoloured, simplified, rescaled)"
+  },
+  "hospital": {
+    "url": "/models/hospital.glb",
+    "sizeMeters": 60,
+    "orientation": [
+      0,
+      0,
+      90
+    ],
+    "translation": [
+      0,
+      0,
+      0
+    ],
+    "source": "https://poly.pizza/m/asNvyjkcSG1",
+    "sourceTitle": "Hospital",
+    "author": "Poly by Google",
+    "licence": "CC BY 3.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by/3.0/",
+    "attribution": "\"Hospital\" by Poly by Google (https://poly.pizza/m/asNvyjkcSG1), CC BY 3.0 — modified (recoloured, simplified, rescaled)"
+  },
+  "deckProps": {
+    "layer": "ScenegraphLayer (@deck.gl/mesh-layers), one layer per kind",
+    "_lighting": "pbr",
+    "sizeScale": "models[kind].sizeMeters (models are normalised: longest horizontal side = 1 unit, base at y=0, centred; sizeScale is therefore the footprint length in metres)",
+    "getOrientation": [
+      0,
+      0,
+      90
+    ],
+    "getTranslation": [
+      0,
+      0,
+      0
+    ],
+    "pickable": true,
+    "overlay": {
+      "interleaved": true
+    },
+    "lighting": {
+      "ambient": {
+        "color": [
+          255,
+          255,
+          255
+        ],
+        "intensity": 1.3
+      },
+      "sun": {
+        "color": [
+          255,
+          250,
+          240
+        ],
+        "intensity": 2,
+        "direction": [
+          0.6,
+          -1.2,
+          3
+        ]
+      },
+      "fill": {
+        "color": [
+          225,
+          238,
+          255
+        ],
+        "intensity": 0.7,
+        "direction": [
+          -1.5,
+          1,
+          1
+        ]
+      }
+    },
+    "lightingNote": "Pass as effects:[new LightingEffect({ambient:new AmbientLight(..), sun:new DirectionalLight(..), fill:new DirectionalLight(..)})] on MapboxOverlay. In the verified setup the DirectionalLight direction behaves as the vector pointing TOWARD the light (x east, y north, z up): [0.6,-1.2,3] lights roofs and south/east walls. If roofs look grey and darker than walls, negate the directions.",
+    "facing": "Model fronts (cross / entrance side) face south with this orientation; yaw (2nd value) rotates them.",
+    "verifiedWith": {
+      "deck.gl": "https://unpkg.com/deck.gl@9.4.2/dist.min.js",
+      "maplibre-gl": "https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js",
+      "maplibre-gl-css": "https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css",
+      "style": "https://tiles.openfreemap.org/styles/liberty"
+    }
+  }
+}
