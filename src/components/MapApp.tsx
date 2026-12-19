@@ -176,12 +176,20 @@ export default function MapApp() {
   const isCapital = sel.regionId === CAPITAL;
   // what the district colours mean: a choice in Tashkent, where official school and kindergarten figures exist
   // OSM counts tell the views how complete the facility map is in each region
-  const dataAll = useMemo<Datasets>(() => ({ ...data, osm: dataIndex ? Object.fromEntries(dataIndex.regions.map(r => [r.id, r.poiCounts ?? {}])) : null }), [data, dataIndex]);
+  const dataAll = useMemo<Datasets>(() => ({
+    ...data,
+    osm: dataIndex ? Object.fromEntries(dataIndex.regions.map(r => [r.id, r.poiCounts ?? {}])) : null,
+    // Tashkent's district school and kindergarten figures (toshstat.uz), which SIAT does not publish by district
+    extra: stats ? Object.fromEntries(stats.districts.map(d => [d.id, {
+      pupilsPerSchool: d.schools ? { value: d.pupils / d.schools, year: d.schoolsYear } : undefined,
+      preschoolCoverage: { value: d.coverage3to6, year: "2024" },
+    }])) : null,
+  }), [data, dataIndex, stats]);
   const regionIds = useMemo(() => country?.features.map(f => f.properties.id) ?? [], [country]);
-  const regionScores = useMemo(() => scoresFor(data, regionIds, weights), [data, regionIds, weights]);
+  const regionScores = useMemo(() => scoresFor(dataAll, regionIds, weights), [dataAll, regionIds, weights]);
   const districtIds = useMemo(() => region?.features.map(f => f.properties.id) ?? [], [region]);
   // doctors are counted where they work, so a district with the regional hospital would look well served: left out here
-  const districtScores = useMemo(() => scoresFor(data, districtIds, { ...weights, doctors: 0 }), [data, districtIds, weights]);
+  const districtScores = useMemo(() => scoresFor(dataAll, districtIds, { ...weights, doctors: 0 }), [dataAll, districtIds, weights]);
   // the index colours the map only once its scores exist; elsewhere schools and kindergartens are Tashkent-only
   const metric: Metric = cityMetric === "urgency" ? (districtScores.size ? "urgency" : "growth") : isCapital ? cityMetric : "growth";
   const cMetric: Metric = countryMetric === "urgency" && regionScores.size ? "urgency" : "growth";
@@ -386,6 +394,8 @@ export default function MapApp() {
 
       {dash?.kind === "city" && regionArea && region && isCapital && (
         <CityDashboard lang={lang} region={regionArea} districts={region.features} stats={stats} facData={facData} shorts={shorts}
+          data={dataAll} scores={districtScores} weights={weights} onWeights={setWeights}
+          tab={dash.tab} onTab={tab => setDash(d => (d ? { ...d, tab } : d))} focus={dash.focus} onFocus={focus => setDash(d => (d ? { ...d, focus } : d))}
           onClose={closeDash} onPick={id => { setDash(null); go({ regionId: CAPITAL, districtId: id, poiId: null }); }} />
       )}
       {dash?.kind === "country" && country && (

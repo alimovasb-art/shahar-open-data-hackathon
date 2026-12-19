@@ -7,7 +7,7 @@
  */
 import { useMemo, useState } from "react";
 import type { Feature, Geometry } from "geojson";
-import type { AreaProps, Lang } from "@/lib/types";
+import { CAPITAL, type AreaProps, type Lang } from "@/lib/types";
 import { nameOf } from "@/lib/i18n";
 import { fmt, pct, signedPct } from "@/lib/format";
 import { KIND_COLOR } from "@/lib/mapStyle";
@@ -139,8 +139,10 @@ function Card({ title, sub, wide, children }: { title: string; sub?: string; wid
 }
 
 /** One measure across the regions, with the country as the dashed reference. */
-function MetricCard({ k, data, areas, profiles, country, lang, onPick, note }: {
-  k: DefKey; data: Datasets; areas: Area[]; profiles: Map<string, Profile>; country: Profile | null; lang: Lang; onPick?: (id: string) => void; note?: string;
+function MetricCard({ k, data, areas, profiles, country, lang, onPick, note, refKey = "refCountry", src }: {
+  k: DefKey; data: Datasets; areas: Area[]; profiles: Map<string, Profile>; country: Profile | null; lang: Lang; onPick?: (id: string) => void; note?: string; refKey?: AKey;
+  /** a source line that replaces the default one */
+  src?: React.ReactNode;
 }) {
   const def: Def = DEFS[k];
   const rows = rowsFor(def, areas, profiles, lang, data);
@@ -152,9 +154,9 @@ function MetricCard({ k, data, areas, profiles, country, lang, onPick, note }: {
   return (
     <Card title={ta(lang, def.title)} sub={def.sub ? ta(lang, def.sub, { y: c?.year || firstYear }) : firstYear ? ta(lang, "yearShort", { y: firstYear }) : undefined}>
       <RankBars rows={rows} color={def.color} onPick={onPick} caption={ta(lang, def.title)}
-        refLine={c ? { value: c.value, label: ta(lang, "refCountry", { v: def.show(lang, c.value) }) } : null} />
+        refLine={c ? { value: c.value, label: ta(lang, refKey, { v: def.show(lang, c.value) }) } : null} />
       {note && <p className="card-note">{note}</p>}
-      {def.ext ? <ExtSrc data={data} kind={k === "pm25" ? "air" : def.ext} lang={lang} /> : <SiatLinks data={data} keys={def.src} lang={lang} />}
+      {src ?? (def.ext ? <ExtSrc data={data} kind={k === "pm25" ? "air" : def.ext} lang={lang} /> : <SiatLinks data={data} keys={def.src} lang={lang} />)}
     </Card>
   );
 }
@@ -269,12 +271,14 @@ const PRESET_KEYS = Object.keys(PRESETS) as Array<keyof typeof PRESETS>;
 const same = (a: Weights, b: Weights) => COMPONENTS.every(c => (a[c.key] ?? 0) === (b[c.key] ?? 0));
 
 export function WeightsEditor({ lang, weights, onWeights, available }: { lang: Lang; weights: Weights; onWeights: (w: Weights) => void; available: Set<string> }) {
-  const preset = PRESET_KEYS.find(k => same(PRESETS[k], weights)) ?? null;
+  // a preset is offered only where at least two of its factors have data
+  const presets = PRESET_KEYS.filter(k => COMPONENTS.filter(c => available.has(c.key) && (PRESETS[k][c.key] ?? 0) > 0).length >= 2);
+  const preset = presets.find(k => same(PRESETS[k], weights)) ?? null;
   const comps = COMPONENTS.filter(c => available.has(c.key));
   return (
     <>
-      <div className="seg-sm wrap" role="radiogroup" aria-label={ta(lang, "presetsAria")} onKeyDown={radioKeys(PRESET_KEYS, preset, k => onWeights(PRESETS[k]))}>
-        {PRESET_KEYS.map(k => (
+      <div className="seg-sm wrap" role="radiogroup" aria-label={ta(lang, "presetsAria")} onKeyDown={radioKeys(presets, preset, k => onWeights(PRESETS[k]))}>
+        {presets.map(k => (
           <button key={k} role="radio" aria-checked={preset === k} tabIndex={preset === k || (!preset && k === "balanced") ? 0 : -1} onClick={() => onWeights(PRESETS[k])}>{ta(lang, `preset_${k}` as AKey)}</button>
         ))}
       </div>
@@ -315,9 +319,9 @@ export function Parts({ lang, score }: { lang: Lang; score: Score }) {
   );
 }
 
-function IndexTab({ lang, areas, scores, weights, onWeights, available, focus, onFocus, onPick }: {
+function IndexTab({ lang, areas, scores, weights, onWeights, available, focus, onFocus, onPick, dk }: {
   lang: Lang; areas: Area[]; scores: Map<string, Score>; weights: Weights; onWeights: (w: Weights) => void; available: Set<string>;
-  focus: string | null; onFocus: (id: string) => void; onPick: (id: string) => void;
+  focus: string | null; onFocus: (id: string) => void; onPick: (id: string) => void; dk: (k: AKey) => AKey;
 }) {
   const rows: BarRow[] = areas.flatMap(a => {
     const s = scores.get(a.properties.id);
@@ -328,14 +332,14 @@ function IndexTab({ lang, areas, scores, weights, onWeights, available, focus, o
   const s = sel ? scores.get(sel) : null;
   return (
     <>
-      <p className="tab-lead">{ta(lang, "idxLead", { n: areas.length })}</p>
+      <p className="tab-lead">{ta(lang, dk("idxLead"), { n: areas.length })}</p>
       <div className="dash-grid">
-        <Card title={ta(lang, "idxRank")} sub={ta(lang, "idxRankSub")}>
-          {rows.length ? <RankBars rows={rows} color="var(--u4)" max={100} focusId={sel} onPick={onFocus} caption={ta(lang, "idxRank")} /> : <p className="muted">{ta(lang, "idxNa")}</p>}
+        <Card title={ta(lang, dk("idxRank"))} sub={ta(lang, dk("idxRankSub"))}>
+          {rows.length ? <RankBars rows={rows} color="var(--u4)" max={100} focusId={sel} onPick={onFocus} caption={ta(lang, dk("idxRank"))} /> : <p className="muted">{ta(lang, "idxNa")}</p>}
         </Card>
         <>
           {s && selArea && (
-            <Card title={ta(lang, "idxParts", { name: nameOf(selArea.properties.name, lang) })} sub={ta(lang, "idxPartsSub")}>
+            <Card title={ta(lang, "idxParts", { name: nameOf(selArea.properties.name, lang) })} sub={ta(lang, dk("idxPartsSub"))}>
               <p className="idx-big"><b>{fmt(lang, s.index ?? 0)}</b><span>/100 · {ta(lang, "rankOf", { r: s.rank, n: rows.length })} · {ta(lang, "idxUsed", { k: s.used, n: COMPONENTS.filter(c => available.has(c.key)).length })}</span></p>
               <Parts lang={lang} score={s} />
               <button className="btn btn-ghost btn-sm" onClick={() => onPick(sel!)}>{ta(lang, "idxOpen")}</button>
@@ -343,8 +347,8 @@ function IndexTab({ lang, areas, scores, weights, onWeights, available, focus, o
           )}
           <Card title={ta(lang, "idxWeights")} sub={ta(lang, "idxWeightsSub")}>
             <WeightsEditor lang={lang} weights={weights} onWeights={onWeights} available={available} />
-            <p className="card-note">{ta(lang, "idxMethod")}</p>
-            <p className="card-note">{ta(lang, "idxMapHint")}</p>
+            <p className="card-note">{ta(lang, dk("idxMethod"))}</p>
+            <p className="card-note">{ta(lang, dk("idxMapHint"))}</p>
           </Card>
         </>
       </div>
@@ -356,20 +360,30 @@ function IndexTab({ lang, areas, scores, weights, onWeights, available, focus, o
 
 export type DashTab = "overview" | "index" | "people" | "education" | "health" | "living" | "climate" | "world";
 
-export function CountryTabs({ lang, regions, data, scores, weights, onWeights, tab, onTab, focus, onFocus, onPick, overview }: {
+/** The analytics tabs: across the regions of the country, or across the districts of Tashkent ("city"). */
+export function CountryTabs({ lang, regions, data, scores, weights, onWeights, tab, onTab, focus, onFocus, onPick, overview, scope = "country" }: {
   lang: Lang; regions: Area[]; data: Datasets; scores: Map<string, Score>; weights: Weights; onWeights: (w: Weights) => void;
   tab: DashTab; onTab: (t: DashTab) => void; focus: string | null; onFocus: (id: string) => void; onPick: (id: string) => void; overview: React.ReactNode;
+  scope?: "country" | "city";
 }) {
   const t: T = (k, v) => ta(lang, k, v);
+  const city = scope === "city";
+  const dk = (k: AKey) => (city ? (`${k}D` as AKey) : k);
+  const refKey: AKey = city ? "refCity" : "refCountry";
   const ids = useMemo(() => regions.map(r => r.properties.id), [regions]);
   const profiles = useProfiles(data, ids);
-  const country = useMemo(() => (data.ind ? profile(data, "1700") : null), [data]);
-  const available = useMemo(() => new Set(COMPONENTS.filter(c => ids.filter(id => c.get(profiles.get(id)!) != null).length >= 3).map(c => c.key)), [ids, profiles]);
+  const country = useMemo(() => (data.ind ? profile(data, city ? CAPITAL : "1700") : null), [data, city]);
+  // districts: doctors are counted where they work and heat is sampled once per city, so neither enters the index
+  const available = useMemo(() => new Set(COMPONENTS
+    .filter(c => !(city && (c.key === "doctors" || c.key === "heat")))
+    .filter(c => ids.filter(id => c.get(profiles.get(id)!) != null).length >= 3).map(c => c.key)), [ids, profiles, city]);
 
   const tabs: DashTab[] = ["overview"];
-  if (data.ind) tabs.push("index", "people", "education", "health", "living");
-  if (data.env || data.ind) tabs.push("climate");
-  if (data.bench) tabs.push("world");
+  if (data.ind) tabs.push("index", "people", "education");
+  if (data.ind && !city) tabs.push("health");
+  if (data.ind) tabs.push("living");
+  if (!city && (data.env || data.ind)) tabs.push("climate");
+  if (!city && data.bench) tabs.push("world");
   const cur = tabs.includes(tab) ? tab : "overview";
 
   const onKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -382,11 +396,17 @@ export function CountryTabs({ lang, regions, data, scores, weights, onWeights, t
     requestAnimationFrame(() => list.querySelector<HTMLElement>('[aria-selected="true"]')?.focus());
   };
 
-  const mc = (k: DefKey, note?: string) => <MetricCard key={k} k={k} data={data} areas={regions} profiles={profiles} country={country} lang={lang} onPick={onPick} note={note} />;
+  // in Tashkent the district school and kindergarten figures come from the city statistics office
+  const tashSrc = (url: string) => <p className="src">{t("source")}: <a href={url} target="_blank" rel="noopener noreferrer">toshstat.uz</a></p>;
+  const CITY_SRC: Partial<Record<DefKey, React.ReactNode>> = city ? {
+    pupils: tashSrc("https://toshstat.uz/2024/Umumiy%20urta/umumtalim2024.pdf"),
+    preschool: tashSrc("https://toshstat.uz/2023/talim/ijtimoiyavgust.pdf"),
+  } : {};
+  const mc = (k: DefKey, note?: string) => <MetricCard key={k} k={k} data={data} areas={regions} profiles={profiles} country={city && CITY_SRC[k] ? null : country} lang={lang} onPick={onPick} note={note} refKey={refKey} src={CITY_SRC[k]} />;
 
   let body: React.ReactNode = overview;
   if (cur === "index") {
-    body = <IndexTab lang={lang} areas={regions} scores={scores} weights={weights} onWeights={onWeights} available={available} focus={focus} onFocus={onFocus} onPick={onPick} />;
+    body = <IndexTab lang={lang} areas={regions} scores={scores} weights={weights} onWeights={onWeights} available={available} focus={focus} onFocus={onFocus} onPick={onPick} dk={dk} />;
   } else if (cur === "people") {
     const split = regions.flatMap(a => {
       const p = profiles.get(a.properties.id)!;
@@ -401,7 +421,7 @@ export function CountryTabs({ lang, regions, data, scores, weights, onWeights, t
             <SiatLinks data={data} keys={["naturalIncrease", "arrivals", "departures", "pop"]} lang={lang} />
           </Card>
         )}
-        {mc("age")}{mc("kids")}{mc("old")}{mc("urban")}{mc("birth")}
+        {mc("age")}{mc("kids")}{mc("old")}{!city && mc("urban")}{mc("birth")}
       </div>
     );
   } else if (cur === "education") {
@@ -416,12 +436,12 @@ export function CountryTabs({ lang, regions, data, scores, weights, onWeights, t
         {sa.length > 2 && cs && (
           <Card title={t("cSchoolAge2030", { t: cs.targetYear })} sub={t("cSchoolAge2030Sub", { h, t: cs.targetYear })}>
             <RankBars rows={sa} color={KIND_COLOR.school} onPick={onPick} caption={t("cSchoolAge2030", { t: cs.targetYear })}
-              refLine={{ value: cs.change, label: t("refCountry", { v: signedPct(lang, cs.change) }) }} />
+              refLine={{ value: cs.change, label: t(refKey, { v: signedPct(lang, cs.change) }) }} />
             <p className="card-note">{t("schoolAgeDetail", { now: fmt(lang, cs.now), then: fmt(lang, cs.target), t: cs.targetYear })} · {t("eduMethod", { b: cs.baseYear, h, a1: 6 - h, a2: 17 - h, t: cs.targetYear })}</p>
             <SiatLinks data={data} keys={["age0_2", "age3_5", "age6_7", "age8_15", "age16_17"]} lang={lang} />
           </Card>
         )}
-        {mc("pupils")}{mc("preschool")}
+        {mc("pupils")}{mc("preschool", [...profiles.values()].some(p => (p.preschoolCoverage?.value ?? 0) > 1) ? t("over100") : undefined)}
         {data.acc && data.osm && mc("farSchool", t("accNote"))}
       </div>
     );
@@ -435,7 +455,7 @@ export function CountryTabs({ lang, regions, data, scores, weights, onWeights, t
     body = (
       <div className="dash-grid">
         {mc("housing")}{mc("housingStock")}{mc("wage")}{mc("unemp")}{mc("poverty")}{mc("grp")}{mc("invest")}
-        <UtilCard lang={lang} data={data} regions={regions} profiles={profiles} country={country} onPick={onPick} />
+        <UtilCard lang={lang} data={data} regions={regions} profiles={profiles} country={country} onPick={onPick} refKey={refKey} />
       </div>
     );
   } else if (cur === "climate") {
@@ -477,19 +497,19 @@ export function CountryTabs({ lang, regions, data, scores, weights, onWeights, t
 
 const UTIL = ["water", "gas", "sewer"] as const;
 
-function UtilCard({ lang, data, regions, profiles, country, onPick }: { lang: Lang; data: Datasets; regions: Area[]; profiles: Map<string, Profile>; country: Profile | null; onPick: (id: string) => void }) {
+function UtilCard({ lang, data, regions, profiles, country, onPick, refKey }: { lang: Lang; data: Datasets; regions: Area[]; profiles: Map<string, Profile>; country: Profile | null; onPick: (id: string) => void; refKey: AKey }) {
   const [k, setK] = useState<(typeof UTIL)[number]>("water");
   const def: Def = DEFS[k];
   const rows = rowsFor(def, regions, profiles, lang);
   if (rows.length < 3) return null;
   const c = country ? def.get(country) : null;
   return (
-    <Card title={ta(lang, "cUtil")} sub={ta(lang, "cUtilSub", { y: c?.year ?? "" })}>
+    <Card title={ta(lang, "cUtil")} sub={ta(lang, "cUtilSub", { y: c?.year ?? def.get(profiles.get(rows[0].id)!)?.year ?? "" })}>
       <div className="seg-sm" role="radiogroup" aria-label={ta(lang, "cUtil")} onKeyDown={radioKeys(UTIL, k, setK)}>
         {UTIL.map(u => <button key={u} role="radio" aria-checked={k === u} tabIndex={k === u ? 0 : -1} onClick={() => setK(u)}>{ta(lang, DEFS[u].short)}</button>)}
       </div>
       <RankBars rows={rows} color={def.color} onPick={onPick} caption={`${ta(lang, "cUtil")}: ${ta(lang, def.short ?? def.title)}`} max={100}
-        refLine={c ? { value: c.value, label: ta(lang, "refCountry", { v: def.show(lang, c.value) }) } : null} />
+        refLine={c ? { value: c.value, label: ta(lang, refKey, { v: def.show(lang, c.value) }) } : null} />
       <SiatLinks data={data} keys={def.src} lang={lang} />
     </Card>
   );

@@ -45,7 +45,9 @@ export type BenchFile = {
 
 /** OSM facility counts per region (from data/index.json), to judge how complete the map is. */
 export type OsmCounts = Record<string, Partial<Record<AccessKind, number>>>;
-export type Datasets = { ind: IndicatorsFile | null; env: EnvFile | null; acc: AccessFile | null; bench: BenchFile | null; osm?: OsmCounts | null };
+/** District school and preschool figures from other official sources where SIAT has none (Tashkent city). */
+export type Extra = Record<string, { pupilsPerSchool?: Val; preschoolCoverage?: Val }>;
+export type Datasets = { ind: IndicatorsFile | null; env: EnvFile | null; acc: AccessFile | null; bench: BenchFile | null; osm?: OsmCounts | null; extra?: Extra | null };
 
 /**
  * Share of a region's official schools that are on the OpenStreetMap layer. Distances measured
@@ -215,9 +217,9 @@ export function profile(d: Datasets, id: string): Profile {
     kidsShare: kids != null && popKY ? { value: kids / popKY, year: kidsYear! } : null,
     oldShare: old && popOld ? { value: old.value / popOld, year: old.year } : null,
     schoolAge: sa,
-    pupilsPerSchool: ratio(pupils, schools),
+    pupilsPerSchool: ratio(pupils, schools) ?? d.extra?.[id]?.pupilsPerSchool ?? null,
     schoolAgePerSchool: sa && schools ? { value: sa.now / schools.value, year: sa.baseYear } : null,
-    preschoolCoverage,
+    preschoolCoverage: preschoolCoverage ?? d.extra?.[id]?.preschoolCoverage ?? null,
     doctorsPer10k: doc,
     bedsPer10k: beds,
     housingPer1000: hc && popH ? { value: (hc.value * 1000 / popH) * 1000, year: hc.year } : null,
