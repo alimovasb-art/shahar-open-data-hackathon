@@ -10,6 +10,8 @@ import TrendChart from "./TrendChart";
 import { RankBars, Scatter, type BarRow } from "./charts";
 import { Shortage } from "./Panels";
 import { areaBars, chartLabel, METRIC_COLOR, metricRef } from "@/lib/areaMetrics";
+import { CountryTabs, type DashTab } from "./Analytics";
+import type { Datasets, Score, Weights } from "@/lib/analytics";
 
 type Area = Feature<Geometry, AreaProps>;
 
@@ -180,8 +182,10 @@ export function CityDashboard({ lang, region, districts, stats, facData, shorts,
 
 /* ---------------------------------------------------------------- country */
 
-export function CountryDashboard({ lang, regions, total, index, onPick, onClose }: {
+export function CountryDashboard({ lang, regions, total, index, onPick, onClose, data, scores, weights, onWeights, tab, onTab, focus, onFocus }: {
   lang: Lang; regions: Area[]; total: Area | null; index: DataIndex | null; onPick: (id: string) => void; onClose: () => void;
+  data: Datasets; scores: Map<string, Score>; weights: Weights; onWeights: (w: Weights) => void;
+  tab: DashTab; onTab: (t: DashTab) => void; focus: string | null; onFocus: (id: string) => void;
 }) {
   const t = (k: Parameters<typeof translate>[1], v?: Record<string, string | number>) => translate(lang, k, v);
   const f = trendForecast(total?.properties.population);
@@ -215,6 +219,8 @@ export function CountryDashboard({ lang, regions, total, index, onPick, onClose 
 
   return (
     <Sheet lang={lang} title={t("dashTitle", { name: t("country") })} sub={t("dashSubCountry", { n: regions.length })} onClose={onClose}>
+      <CountryTabs lang={lang} regions={regions} data={data} scores={scores} weights={weights} onWeights={onWeights}
+        tab={tab} onTab={onTab} focus={focus} onFocus={onFocus} onPick={onPick} overview={<>
       <div className="dash-kpis">
         {f && <Tile label={t("population")} value={fmt(lang, f.latest)} sub={t("tileGrowthSub", { g: signedPct(lang, f.cagr) })} />}
         {f && <Tile label={t("forecast2030")} value={compact(lang, f.value)} sub={t("tileForecastSub")} />}
@@ -249,6 +255,7 @@ export function CountryDashboard({ lang, regions, total, index, onPick, onClose 
         )}
       </div>
       <Src items={[["SIAT 246", "https://siat.stat.uz/data/246/?lang=ru"], ["SIAT 829", "https://siat.stat.uz/data/829/?lang=ru"]]} />
+      </>} />
     </Sheet>
   );
 }

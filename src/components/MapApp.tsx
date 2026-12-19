@@ -8,7 +8,11 @@ import MapView, { maskFor, type AreaLayerFC, type Hover, type LabelFC } from "./
 import SearchBox, { norm, type SearchItem } from "./SearchBox";
 import { CityPanel, CountryPanel, DistrictPanel, PlacePanel, RegionPanel } from "./Panels";
 import { CityDashboard, CountryDashboard } from "./Dashboard";
-import { loadCountry, loadFacilities, loadFootprints, loadIndex, loadModels, loadPoi, loadRegion, loadTashkent } from "@/lib/data";
+import { loadAccess, loadBenchmarks, loadCountry, loadEnvironment, loadFacilities, loadFootprints, loadIndex, loadIndicators, loadModels, loadPoi, loadRegion, loadTashkent } from "@/lib/data";
+import { DEFAULT_WEIGHTS, profile, urgency, type Datasets, type Score, type Weights } from "@/lib/analytics";
+import { ta } from "@/lib/i18nAnalytics";
+import type { DashTab } from "./Analytics";
+import type { AnalyticsProps } from "./Panels";
 import { kindLabel, kindOne, mapLabel, nameOf, poiName, translate } from "@/lib/i18n";
 import { fmt, signedPct, trendForecast } from "@/lib/format";
 import { classOf, METRIC_SPEC, type Metric } from "@/lib/metrics";
@@ -38,14 +42,29 @@ function readHash(): Selection {
   return { regionId: r ? LEGACY_REGION[r] ?? r : null, districtId: h.get("d") || null, poiId: h.get("p") || null };
 }
 
-function toLayer(fc: AreaFC | null, lang: Lang, metric: Metric, stats: TashkentStats | null, shorts?: Record<string, AreaProps["name"] | undefined>): { areas: AreaLayerFC | null; labels: LabelFC | null } {
+function readWeights(): Weights {
+  try {
+    const w = JSON.parse(localStorage.getItem("sp-weights") ?? "null");
+    if (w && typeof w === "object") return { ...DEFAULT_WEIGHTS, ...w };
+  } catch { /* a damaged value falls back to the defaults */ }
+  return DEFAULT_WEIGHTS;
+}
+
+/** Index scores for a set of areas, compared with one another; empty when too few areas have one. */
+function scoresFor(data: Datasets, ids: string[], weights: Weights): Map<string, Score> {
+  if (!data.ind || ids.length < 3) return new Map();
+  const all = urgency(ids.map(id => profile(data, id)), weights).filter(s => s.index != null);
+  return all.length >= 3 ? new Map(all.map(s => [s.id, s])) : new Map();
+}
+
+function toLayer(fc: AreaFC | null, lang: Lang, metric: Metric, stats: TashkentStats | null, shorts?: Record<string, AreaProps["name"] | undefined>, scores?: Map<string, Score>): { areas: AreaLayerFC | null; labels: LabelFC | null } {
   if (!fc) return { areas: null, labels: null };
   const areas: AreaLayerFC = {
     type: "FeatureCollection",
     features: fc.features.map(f => ({
       type: "Feature",
       geometry: f.geometry as Polygon | MultiPolygon,
-      properties: { id: f.properties.id, label: nameOf(f.properties.name, lang), c: classOf(metric, METRIC_SPEC[metric].value(f.properties, stats)) },
+      properties: { id: f.properties.id, label: nameOf(f.properties.name, lang), c: classOf(metric, metric === "urgency" ? scores?.get(f.properties.id)?.index ?? null : METRIC_SPEC[metric].value(f.properties, stats)) },
     })),
   };
   const labels: LabelFC = {
@@ -76,7 +95,12 @@ export default function MapApp() {
   const [narrow, setNarrow] = useState(() => window.matchMedia(NARROW).matches);
   const [cityMetric, setCityMetric] = useState<Metric>("schools");
   const [facByRegion, setFacByRegion] = useState<Record<string, FacilityData | null>>({});
-  const [dash, setDash] = useState<"city" | "country" | null>(null);
+  const [dash, setDash] = useState<{ kind: "city" | "country"; tab: DashTab; focus: string | null } | null>(null);
+  const [data, setData] = useState<Datasets>({ ind: null, env: null, acc: null, bench: null });
+  const [weights, setWeightsState] = useState<Weights>(readWeights);
+  const [countryMetric, setCountryMetric] = useState<Metric>("growth");
+  const setWeights = useCallback((w: Weights) => { setWeightsState(w); localStorage.setItem("sp-weights", JSON.stringify(w)); }, []);
+  const onIndex = useCallback((focus?: string) => setDash({ kind: "country", tab: "index", focus: focus ?? null }), []);
   const closeDash = useCallback(() => setDash(null), []);
 
   const t = useCallback((k: Parameters<typeof translate>[1], v?: Record<string, string | number>) => translate(lang, k, v), [lang]);
@@ -87,6 +111,11 @@ export default function MapApp() {
     loadModels().then(setModels).catch(() => setModels(null));
     loadTashkent().then(setStats).catch(() => setStats(null));
     loadIndex().then(setDataIndex).catch(() => setDataIndex(null));
+    // the analytics files are optional: each view appears when its file has loaded
+    loadIndicators().then(ind => setData(d => ({ ...d, ind }))).catch(() => {});
+    loadEnvironment().then(env => setData(d => ({ ...d, env }))).catch(() => {});
+    loadAccess().then(acc => setData(d => ({ ...d, acc }))).catch(() => {});
+    loadBenchmarks().then(bench => setData(d => ({ ...d, bench }))).catch(() => {});
     const mq = window.matchMedia(NARROW);
     const on = () => setNarrow(mq.matches);
     mq.addEventListener("change", on);
@@ -146,10 +175,22 @@ export default function MapApp() {
 
   const isCapital = sel.regionId === CAPITAL;
   // what the district colours mean: a choice in Tashkent, where official school and kindergarten figures exist
-  const metric: Metric = isCapital ? cityMetric : "growth";
-  const reg = useMemo(() => toLayer(country, lang, "growth", null), [country, lang]);
+  // OSM counts tell the views how complete the facility map is in each region
+  const dataAll = useMemo<Datasets>(() => ({ ...data, osm: dataIndex ? Object.fromEntries(dataIndex.regions.map(r => [r.id, r.poiCounts ?? {}])) : null }), [data, dataIndex]);
+  const regionIds = useMemo(() => country?.features.map(f => f.properties.id) ?? [], [country]);
+  const regionScores = useMemo(() => scoresFor(data, regionIds, weights), [data, regionIds, weights]);
+  const districtIds = useMemo(() => region?.features.map(f => f.properties.id) ?? [], [region]);
+  // doctors are counted where they work, so a district with the regional hospital would look well served: left out here
+  const districtScores = useMemo(() => scoresFor(data, districtIds, { ...weights, doctors: 0 }), [data, districtIds, weights]);
+  // the index colours the map only once its scores exist; elsewhere schools and kindergartens are Tashkent-only
+  const metric: Metric = cityMetric === "urgency" ? (districtScores.size ? "urgency" : "growth") : isCapital ? cityMetric : "growth";
+  const cMetric: Metric = countryMetric === "urgency" && regionScores.size ? "urgency" : "growth";
+  const reg = useMemo(() => toLayer(country, lang, cMetric, null, undefined, regionScores), [country, lang, cMetric, regionScores]);
   const shorts = useMemo(() => Object.fromEntries((stats?.districts ?? []).map(d => [d.id, d.short])), [stats]);
-  const dis = useMemo(() => toLayer(region, lang, metric, stats, isCapital ? shorts : undefined), [region, lang, metric, stats, shorts, isCapital]);
+  const dis = useMemo(() => toLayer(region, lang, metric, stats, isCapital ? shorts : undefined, districtScores), [region, lang, metric, stats, shorts, isCapital, districtScores]);
+  const anCountry: AnalyticsProps = { data: dataAll, scores: regionScores, metric: cMetric, onMetric: setCountryMetric, onIndex };
+  const anRegion: AnalyticsProps = { data: dataAll, scores: districtScores, metric, onMetric: setCityMetric, onIndex };
+  const regionScore = sel.regionId ? regionScores.get(sel.regionId) ?? null : null;
   const poiCounts = useMemo(() => {
     const c = Object.fromEntries(POI_KINDS.map(k => [k, 0])) as Record<PoiKind, number>;
     for (const f of pois?.features ?? []) c[f.properties.kind]++;
@@ -226,13 +267,15 @@ export default function MapApp() {
   const areaSub = useCallback((kind: "region" | "district", id: string) => {
     const fc = kind === "region" ? country : region;
     const f = fc?.features.find(x => x.properties.id === id);
-    if (kind === "district" && f && metric !== "growth") {
+    const idx = (kind === "region" ? cMetric : metric) === "urgency" ? (kind === "region" ? regionScores : districtScores).get(id)?.index : null;
+    if (idx != null) return `${ta(lang, "m_urgency")}: ${ta(lang, "idxScore", { v: fmt(lang, idx) })}`;
+    if (kind === "district" && f && metric !== "growth" && metric !== "urgency") {
       const v = METRIC_SPEC[metric].value(f.properties, stats);
       return v == null ? "" : translate(lang, metric === "schools" ? "tipSchools" : "tipKinder", { v: METRIC_SPEC[metric].label(lang, v) });
     }
     const fc2 = trendForecast(f?.properties.population);
     return fc2 ? `${fmt(lang, fc2.latest)} · ${signedPct(lang, fc2.cagr)} ${translate(lang, "growth").toLowerCase()}` : "";
-  }, [country, region, lang, metric, stats]);
+  }, [country, region, lang, metric, stats, cMetric, regionScores, districtScores]);
 
   const toggleKind = (k: PoiKind) => setKinds(s => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; });
 
@@ -245,20 +288,21 @@ export default function MapApp() {
   /* ---------- panel ---------- */
   let panel: React.ReactNode = <div className="p-body"><p className="muted">{error ? t("loadError") : t("loading")}</p></div>;
   if (country && level === "country") {
-    panel = <CountryPanel lang={lang} regions={country.features} total={countryTotal} onPick={id => go({ regionId: id, districtId: null, poiId: null })} onDashboard={() => setDash("country")} />;
+    panel = <CountryPanel lang={lang} regions={country.features} total={countryTotal} onPick={id => go({ regionId: id, districtId: null, poiId: null })} onDashboard={() => setDash({ kind: "country", tab: "overview", focus: null })} an={anCountry} />;
   } else if (regionArea && level === "region" && region && isCapital) {
     panel = <CityPanel lang={lang} region={regionArea} districts={region.features} stats={stats} facData={facData} metric={cityMetric} onMetric={setCityMetric}
-      poiCounts={poiCounts} shorts={shorts} onDashboard={() => setDash("city")}
+      poiCounts={poiCounts} shorts={shorts} onDashboard={() => setDash({ kind: "city", tab: "overview", focus: null })} an={anRegion} regionScore={regionScore} regionIds={regionIds}
       onPick={id => go({ regionId: sel.regionId, districtId: id, poiId: null })} onBack={() => go({ regionId: null, districtId: null, poiId: null })} />;
   } else if (regionArea && level === "region" && region) {
-    panel = <RegionPanel lang={lang} region={regionArea} districts={region.features} onPick={id => go({ regionId: sel.regionId, districtId: id, poiId: null })} onBack={() => go({ regionId: null, districtId: null, poiId: null })} />;
+    panel = <RegionPanel lang={lang} region={regionArea} districts={region.features} onPick={id => go({ regionId: sel.regionId, districtId: id, poiId: null })} onBack={() => go({ regionId: null, districtId: null, poiId: null })}
+      an={anRegion} regionScore={regionScore} regionIds={regionIds} />;
   } else if (regionArea && districtArea && poi) {
     panel = <PlacePanel lang={lang} poi={poi} district={districtArea} facility={facByPoi.get(poi.properties.id) ?? null} facData={facData}
       stats={isCapital ? stats : null} onBack={() => go({ ...sel, poiId: null })} />;
   } else if (regionArea && districtArea) {
     panel = <DistrictPanel lang={lang} region={regionArea} district={districtArea} siblings={region?.features ?? []} shorts={isCapital ? shorts : undefined} pois={districtPois} kinds={kinds} onToggleKind={toggleKind} stats={stats} facData={facData}
       coverage={dataIndex?.regions.find(r => r.id === sel.regionId) ?? null}
-      onPoi={id => go({ ...sel, poiId: id })} onBack={() => go({ regionId: sel.regionId, districtId: null, poiId: null })} />;
+      onPoi={id => go({ ...sel, poiId: id })} onBack={() => go({ regionId: sel.regionId, districtId: null, poiId: null })} an={anRegion} />;
   }
 
   return (
@@ -340,12 +384,14 @@ export default function MapApp() {
         </div>
       </div>
 
-      {dash === "city" && regionArea && region && isCapital && (
+      {dash?.kind === "city" && regionArea && region && isCapital && (
         <CityDashboard lang={lang} region={regionArea} districts={region.features} stats={stats} facData={facData} shorts={shorts}
           onClose={closeDash} onPick={id => { setDash(null); go({ regionId: CAPITAL, districtId: id, poiId: null }); }} />
       )}
-      {dash === "country" && country && (
+      {dash?.kind === "country" && country && (
         <CountryDashboard lang={lang} regions={country.features} total={countryTotal} index={dataIndex}
+          data={dataAll} scores={regionScores} weights={weights} onWeights={setWeights}
+          tab={dash.tab} onTab={tab => setDash(d => (d ? { ...d, tab } : d))} focus={dash.focus} onFocus={focus => setDash(d => (d ? { ...d, focus } : d))}
           onClose={closeDash} onPick={id => { setDash(null); go({ regionId: id, districtId: null, poiId: null }); }} />
       )}
 

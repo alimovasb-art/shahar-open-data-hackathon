@@ -7,10 +7,12 @@ import { CAPITAL, POI_KINDS } from "@/lib/types";
 import { kindLabel, kindOne, nameOf, poiName, translate, type Key } from "@/lib/i18n";
 import { compact, fmt, pct, signedPct, trendForecast } from "@/lib/format";
 import { KIND_COLOR, markerSvg } from "@/lib/mapStyle";
-import { legendRows, METRICS, type Metric } from "@/lib/metrics";
+import { legendRows, type Metric } from "@/lib/metrics";
 import TrendChart from "./TrendChart";
 import { DotStrip, RankBars, TargetMeter } from "./charts";
-import { areaBars, chartLabel, METRIC_COLOR, metricRef, metricText, metricValue, rankOf, type ListMetric } from "@/lib/areaMetrics";
+import { areaBars, chartLabel, METRIC_COLOR, metricRef, metricText, metricValue, rankOf, type ListMetric, type ScoreOf } from "@/lib/areaMetrics";
+import { Passport } from "./Analytics";
+import type { Datasets, Score } from "@/lib/analytics";
 
 type Area = Feature<Geometry, AreaProps>;
 
@@ -60,10 +62,10 @@ function radioKeys<T extends string>(options: readonly T[], value: T, set: (v: T
 }
 
 /** Segmented control: what the district colours on the map mean. */
-function MetricSwitch({ lang, metric, onMetric }: { lang: Lang; metric: Metric; onMetric: (m: Metric) => void }) {
+function MetricSwitch({ lang, metric, onMetric, options }: { lang: Lang; metric: Metric; onMetric: (m: Metric) => void; options: readonly Metric[] }) {
   return (
-    <div className="seg" role="radiogroup" aria-label={translate(lang, "metricAria")} onKeyDown={radioKeys(METRICS, metric, onMetric)}>
-      {METRICS.map(m => (
+    <div className="seg" role="radiogroup" aria-label={translate(lang, "metricAria")} onKeyDown={radioKeys(options, metric, onMetric)} style={{ gridTemplateColumns: `repeat(${options.length}, 1fr)` }}>
+      {options.map(m => (
         <button key={m} role="radio" aria-checked={metric === m} tabIndex={metric === m ? 0 : -1} onClick={() => onMetric(m)}>{translate(lang, `metric_${m}` as Key)}</button>
       ))}
     </div>
@@ -74,18 +76,20 @@ const LIST_TOGGLE = ["growth", "population"] as const;
 
 /* ---------- ranked lists ---------- */
 
-function AreaBars({ items, lang, onPick, title, metric: controlled, stats = null, parent, shorts, toggle = false }: {
+function AreaBars({ items, lang, onPick, title, metric: controlled, stats = null, parent, shorts, toggle = false, scoreOf }: {
   items: Area[]; lang: Lang; onPick: (id: string) => void; title: string; metric?: Metric; stats?: TashkentStats | null;
-  parent: Area | null; shorts?: Record<string, Names | undefined>; toggle?: boolean;
+  parent: Area | null; shorts?: Record<string, Names | undefined>; toggle?: boolean; scoreOf?: ScoreOf;
 }) {
   const [own, setOwn] = useState<ListMetric>("growth");
-  const metric: ListMetric = toggle ? own : controlled ?? "growth";
-  const rows = useMemo(() => areaBars(items, metric, lang, stats, shorts), [items, metric, lang, stats, shorts]);
+  // the index overrides the growth / population toggle while it colours the map
+  const metric: ListMetric = controlled === "urgency" ? "urgency" : toggle ? own : controlled ?? "growth";
+  const rows = useMemo(() => areaBars(items, metric, lang, stats, shorts, scoreOf), [items, metric, lang, stats, shorts, scoreOf]);
+  const showToggle = toggle && metric !== "urgency";
   return (
     <section className="block">
       <div className="list-head">
         <h3>{title}</h3>
-        {toggle && (
+        {showToggle && (
           <div className="seg-sm" role="radiogroup" aria-label={translate(lang, "listBy")}
             onKeyDown={radioKeys<ListMetric>(LIST_TOGGLE, metric, setOwn)}>
             {LIST_TOGGLE.map(m => (
@@ -111,7 +115,23 @@ function DashOpen({ lang, kind, onClick }: { lang: Lang; kind: "city" | "country
   );
 }
 
-export function CountryPanel({ lang, regions, total, onPick, onDashboard }: { lang: Lang; regions: Area[]; total: Area | null; onPick: (id: string) => void; onDashboard: () => void }) {
+/** What the area colours show; the index needs the official statistics to be loaded. */
+function MapChoice({ lang, metric, onMetric, options }: { lang: Lang; metric: Metric; onMetric: (m: Metric) => void; options: readonly Metric[] }) {
+  return (
+    <section className="block">
+      <h3>{translate(lang, "mapShows")}</h3>
+      {options.length > 1 && <MetricSwitch lang={lang} metric={metric} onMetric={onMetric} options={options} />}
+      <Legend lang={lang} metric={metric} />
+    </section>
+  );
+}
+
+export type AnalyticsProps = { data: Datasets; scores: Map<string, Score>; metric: Metric; onMetric: (m: Metric) => void; onIndex?: (focus?: string) => void };
+const scoreFn = (scores: Map<string, Score>): ScoreOf => id => scores.get(id)?.index ?? null;
+
+export function CountryPanel({ lang, regions, total, onPick, onDashboard, an }: { lang: Lang; regions: Area[]; total: Area | null; onPick: (id: string) => void; onDashboard: () => void; an: AnalyticsProps }) {
+  const hasIdx = an.scores.size > 0;
+  const scoreOf = useMemo(() => scoreFn(an.scores), [an.scores]);
   const city = regions.find(r => r.properties.id === CAPITAL);
   const cf = city ? trendForecast(city.properties.population) : null;
   return (
@@ -129,14 +149,20 @@ export function CountryPanel({ lang, regions, total, onPick, onDashboard }: { la
         )}
         <DashOpen lang={lang} kind="country" onClick={onDashboard} />
         {total && <Kpis area={total} lang={lang} />}
-        <Legend lang={lang} metric="growth" />
-        <AreaBars items={regions} lang={lang} onPick={onPick} title={translate(lang, "regions")} parent={total} toggle />
+        <MapChoice lang={lang} metric={an.metric} onMetric={an.onMetric} options={hasIdx ? ["growth", "urgency"] : ["growth"]} />
+        <AreaBars items={regions} lang={lang} onPick={onPick} title={translate(lang, "regions")} parent={total} toggle metric={an.metric} scoreOf={scoreOf} />
+        {an.metric === "urgency" && an.onIndex && <button className="btn btn-ghost btn-sm" onClick={() => an.onIndex!()}>{translate(lang, "dashOpenIndex")}</button>}
       </div>
     </>
   );
 }
 
-export function RegionPanel({ lang, region, districts, onPick, onBack }: { lang: Lang; region: Area; districts: Area[]; onPick: (id: string) => void; onBack: () => void }) {
+export function RegionPanel({ lang, region, districts, onPick, onBack, an, regionScore, regionIds }: {
+  lang: Lang; region: Area; districts: Area[]; onPick: (id: string) => void; onBack: () => void; an: AnalyticsProps; regionScore: Score | null; regionIds: string[];
+}) {
+  const hasIdx = an.scores.size > 0;
+  const scoreOf = useMemo(() => scoreFn(an.scores), [an.scores]);
+  const metric: Metric = an.metric === "urgency" && hasIdx ? "urgency" : "growth";
   return (
     <>
       <header className="p-head ornament">
@@ -145,8 +171,10 @@ export function RegionPanel({ lang, region, districts, onPick, onBack }: { lang:
       </header>
       <div className="p-body">
         <Kpis area={region} lang={lang} />
-        <Legend lang={lang} metric="growth" />
-        <AreaBars items={districts} lang={lang} onPick={onPick} title={translate(lang, "districts")} parent={region} toggle />
+        <Passport lang={lang} id={region.properties.id} level="region" data={an.data} peers={regionIds} parentId="1700" score={regionScore}
+          onMore={an.onIndex ? () => an.onIndex!(region.properties.id) : undefined} />
+        <MapChoice lang={lang} metric={metric} onMetric={an.onMetric} options={hasIdx ? ["growth", "urgency"] : ["growth"]} />
+        <AreaBars items={districts} lang={lang} onPick={onPick} title={translate(lang, "districts")} parent={region} toggle metric={metric} scoreOf={scoreOf} />
       </div>
     </>
   );
@@ -199,10 +227,13 @@ export function Shortage({ lang, data, heading = true }: { lang: Lang; data: Fac
 }
 
 /** Tashkent city: official school and kindergarten figures, and a switch for what the district colours show. */
-export function CityPanel({ lang, region, districts, stats, facData = null, metric, onMetric, poiCounts, shorts, onPick, onBack, onDashboard }: {
+export function CityPanel({ lang, region, districts, stats, facData = null, metric, onMetric, poiCounts, shorts, onPick, onBack, onDashboard, an, regionScore, regionIds }: {
   lang: Lang; region: Area; districts: Area[]; stats: TashkentStats | null; facData?: FacilityData | null; metric: Metric; onMetric: (m: Metric) => void;
   poiCounts: Record<PoiKind, number>; shorts?: Record<string, Names | undefined>; onPick: (id: string) => void; onBack: () => void; onDashboard: () => void;
+  an: AnalyticsProps; regionScore: Score | null; regionIds: string[];
 }) {
+  const scoreOf = useMemo(() => scoreFn(an.scores), [an.scores]);
+  const options: Metric[] = an.scores.size > 0 ? ["growth", "schools", "kinder", "urgency"] : ["growth", "schools", "kinder"];
   const sum = (k: "schools" | "pupils" | "preschools" | "preschoolKids") => (stats?.districts ?? []).reduce((s, d) => s + (d[k] ?? 0), 0);
   const need = stats?.city.lackingSchools;
   return (
@@ -242,13 +273,15 @@ export function CityPanel({ lang, region, districts, stats, facData = null, metr
           </section>
         )}
         <Shortage lang={lang} data={facData} />
+        <Passport lang={lang} id={region.properties.id} level="region" data={an.data} peers={regionIds} parentId="1700" score={regionScore}
+          onMore={an.onIndex ? () => an.onIndex!(region.properties.id) : undefined} />
         <section className="block">
           <h3>{translate(lang, "mapShows")}</h3>
-          <MetricSwitch lang={lang} metric={metric} onMetric={onMetric} />
+          <MetricSwitch lang={lang} metric={metric} onMetric={onMetric} options={options} />
           <Legend lang={lang} metric={metric} />
           <p className="muted small">{translate(lang, "onMap", { s: fmt(lang, poiCounts.school), k: fmt(lang, poiCounts.kindergarten), c: fmt(lang, poiCounts.clinic), h: fmt(lang, poiCounts.hospital) })}</p>
         </section>
-        <AreaBars items={districts} lang={lang} onPick={onPick} metric={metric} stats={stats} parent={region} shorts={shorts}
+        <AreaBars items={districts} lang={lang} onPick={onPick} metric={metric} stats={stats} parent={region} shorts={shorts} scoreOf={scoreOf}
           title={translate(lang, "cityDistricts")} />
       </div>
     </>
@@ -307,10 +340,11 @@ function Pin({ kind }: { kind: PoiKind }) {
   return <span className="pin" aria-hidden="true" dangerouslySetInnerHTML={{ __html: markerSvg(kind) }} />;
 }
 
-export function DistrictPanel({ lang, region, district, siblings, shorts, pois, kinds, onToggleKind, stats, facData = null, coverage, onPoi, onBack }: {
+export function DistrictPanel({ lang, region, district, siblings, shorts, pois, kinds, onToggleKind, stats, facData = null, coverage, onPoi, onBack, an }: {
   lang: Lang; region: Area; district: Area; siblings: Area[]; shorts?: Record<string, Names | undefined>; pois: Poi[]; kinds: Set<PoiKind>; onToggleKind: (k: PoiKind) => void; facData?: FacilityData | null;
-  stats: TashkentStats | null; coverage: DataIndex["regions"][number] | null; onPoi: (id: string) => void; onBack: () => void;
+  stats: TashkentStats | null; coverage: DataIndex["regions"][number] | null; onPoi: (id: string) => void; onBack: () => void; an: AnalyticsProps;
 }) {
+  const peerIds = useMemo(() => siblings.map(a => a.properties.id), [siblings]);
   const [listKind, setListKind] = useState<PoiKind | null>(null);
   const counts = useMemo(() => Object.fromEntries(POI_KINDS.map(k => [k, pois.filter(p => p.properties.kind === k).length])) as Record<PoiKind, number>, [pois]);
   const list = listKind ? pois.filter(p => p.properties.kind === listKind)
@@ -368,6 +402,7 @@ export function DistrictPanel({ lang, region, district, siblings, shorts, pois, 
           )}
         </section>
         <DistrictPosition lang={lang} district={district} siblings={siblings} parent={region} stats={region.properties.id === CAPITAL ? stats : null} facData={facData} shorts={shorts} />
+        <Passport lang={lang} id={district.properties.id} level="district" data={an.data} peers={peerIds} parentId={region.properties.id} score={an.scores.get(district.properties.id) ?? null} />
       </div>
     </>
   );
