@@ -48,14 +48,14 @@ All figures come from the files in `public/data/stats`; `src/lib/analytics.ts` h
 - **School-age children in 2030.** SIAT publishes children by age band (0–2, 3–5, 6–7, 8–15, 16–17). Each band is spread evenly over its years and moved forward to 2030, so the children who will be 6–17 then are counted from today's ages. Moves in and out are not included.
 - **Pressure index, 0–100.** Each factor (growth in school-age children, pupils per school, preschool coverage, net migration, natural increase, doctors per 10,000, extra hot days) is rescaled between the lowest and highest value among the areas compared, then averaged with the reader's weights (0–3). It compares areas with each other and does not grade anyone's work. Factors an area has no data for are left out of its average, and the count of factors used is shown. The district index leaves doctors out, because doctors are counted where they work.
 - **Distance to school.** Straight-line distance from each populated 100 m cell of WorldPop 2020 to the nearest school in OpenStreetMap. Regions where the map holds under 90% of the official number of schools are hatched, because their distances come out too long. Clinics and kindergartens are mapped too sparsely, so their distances are not shown.
-- **Heat and air.** Days reaching 35 °C at each regional capital (ERA5 reanalysis), 2000–2009 against 2016–2025; PM2.5 from the CAMS model (about 40 km grid). Both are model estimates, not station measurements.
+- **Heat and air.** Days reaching 35 °C at each regional capital (ERA5-Land reanalysis, one model for every year), 2000–2009 against 2016–2025; PM2.5 from the CAMS model (about 40 km grid). Both are model estimates, not station measurements.
 
 ## Data and licences
 
 - Official statistics: Statistics Agency of Uzbekistan, SIAT open data API (`api.siat.stat.uz`), CC BY 4.0. Each chart links to its SIAT table; the list of tables is in `public/data/stats/indicators.json` (`meta`).
 - Tashkent schools and kindergartens by district: toshstat.uz reports, links in the district panel.
 - Gridded population: WorldPop, constrained 2020, UN-adjusted, 100 m (DOI 10.5258/SOTON/WP00685), CC BY 4.0.
-- Heat: Open-Meteo Historical Weather API, ERA5 (Copernicus / ECMWF), CC BY 4.0.
+- Heat: Open-Meteo Historical Weather API, ERA5-Land (Copernicus / ECMWF), CC BY 4.0.
 - Air quality: Open-Meteo Air Quality API, CAMS (Copernicus), CC BY 4.0.
 - Neighbouring countries: World Bank, World Development Indicators, CC BY 4.0.
 - Boundaries and facilities: © OpenStreetMap contributors, ODbL.

@@ -1,6 +1,6 @@
 // Deep analytics over the open datasets in public/data/stats:
 //  - indicators.json  official statistics (SIAT), by region and, where published, by district
-//  - environment.json heat (ERA5 reanalysis) and air quality (CAMS) per area
+//  - environment.json heat (ERA5-Land reanalysis) and air quality (CAMS) per area
 //  - access.json      how far people live from facilities (gridded population + OSM)
 //  - benchmarks.json  Uzbekistan next to its neighbours (World Bank)
 // Everything here is derived from those files; nothing is estimated beyond the documented formulas.
