@@ -83,11 +83,20 @@ const at = (d: Datasets, key: string, id: string, year: string) => {
 };
 const ind = (d: Datasets, key: string, id: string) => latest(series(d, key, id));
 
-/** Per-1000 rate of a count against the population of the same year. */
+/**
+ * Average population of a year: the mean of 1 January of that year and of the next, the base
+ * SIAT uses for rates of flows such as births or moves. The start of the year when the next is not out.
+ */
+const popMid = (d: Datasets, id: string, year: string) => {
+  const a = at(d, "pop", id, year), b = at(d, "pop", id, String(Number(year) + 1));
+  return a != null && b != null ? (a + b) / 2 : a;
+};
+
+/** Per-1000 rate of a yearly flow against the average population of the same year. */
 function per1000(d: Datasets, countKey: string, id: string): Val | null {
   const c = ind(d, countKey, id);
   if (!c) return null;
-  const p = at(d, "pop", id, c.year);
+  const p = popMid(d, id, c.year);
   return p ? { value: (c.value / p) * 1000, year: c.year } : null;
 }
 
@@ -192,7 +201,7 @@ export function profile(d: Datasets, id: string): Profile {
   // migration: arrivals minus departures in the same year
   const arr = ind(d, "arrivals", id);
   const dep = arr ? sameYear(d, "departures", id, arr.year) : null;
-  const popMig = arr ? at(d, "pop", id, arr.year) : null;
+  const popMig = arr ? popMid(d, id, arr.year) : null;
 
   const schools = ind(d, "schools", id);
   const pupils = schools ? sameYear(d, "pupils", id, schools.year) ?? ind(d, "pupils", id) : null;
@@ -209,7 +218,7 @@ export function profile(d: Datasets, id: string): Profile {
   const beds = ind(d, "bedsPer10k", id) ?? (() => { const c = ind(d, "beds", id); const p = c ? at(d, "pop", id, c.year) : null; return c && p ? { value: (c.value / p) * 1e4, year: c.year } : null; })();
 
   const hc = ind(d, "housingCommissioned", id); // thousand m² a year
-  const popH = hc ? at(d, "pop", id, hc.year) : null;
+  const popH = hc ? popMid(d, id, hc.year) : null;
 
   // climate is sampled at one point per region; district points inside a city share a few grid cells
   const env = id.length <= 4 ? d.env?.areas[id] : undefined;
@@ -242,7 +251,7 @@ export function profile(d: Datasets, id: string): Profile {
     waterPct: ind(d, "waterSupplyPct", id),
     gasPct: ind(d, "gasSupplyPct", id),
     sewerPct: ind(d, "sewerPct", id),
-    emissionsPerCapita: (() => { const e = ind(d, "emissions", id); const p = e ? at(d, "pop", id, e.year) : null; return e && p ? { value: (e.value * 1e6) / p, year: e.year } : null; })(),
+    emissionsPerCapita: (() => { const e = ind(d, "emissions", id); const p = e ? popMid(d, id, e.year) : null; return e && p ? { value: (e.value * 1e6) / p, year: e.year } : null; })(),
     hot35Change: env?.hot35_2000s != null && env?.hot35_2016_25 != null ? { from: env.hot35_2000s, to: env.hot35_2016_25 } : null,
     hotDays35: hot,
     pm25: latest(env?.pm25),
@@ -298,7 +307,8 @@ export function urgency(profiles: Profile[], weights: Weights): Score[] {
       if (w > 0) { sw += w; s += w * sc; used++; }
       return { key: c.key, value: v, score: sc, weight: w };
     });
-    return { id: p.id, index: sw > 0 ? (s / sw) * 100 : null, parts, rank: 0, used };
+    // one factor alone is a ranking of that factor, not an index
+    return { id: p.id, index: sw > 0 && used >= 2 ? (s / sw) * 100 : null, parts, rank: 0, used };
   });
   const vals = scores.map(x => x.index).filter((v): v is number => v != null);
   for (const x of scores) x.rank = x.index == null ? 0 : 1 + vals.filter(v => v > x.index!).length;
