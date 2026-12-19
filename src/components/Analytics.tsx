@@ -13,7 +13,7 @@ import { fmt, pct, signedPct } from "@/lib/format";
 import { KIND_COLOR } from "@/lib/mapStyle";
 import { chartLabel, METRIC_COLOR } from "@/lib/areaMetrics";
 import { RankBars, type BarRow } from "./charts";
-import { COMPONENTS, MAP_COMPLETE, PRESETS, profile, schoolMapShare, type AccessKind, type Datasets, type Profile, type Score, type Val, type Weights } from "@/lib/analytics";
+import { ageShares, COMPONENTS, latest, MAP_COMPLETE, PRESETS, profile, schoolMapShare, type AccessKind, type Datasets, type Profile, type Score, type Val, type Weights } from "@/lib/analytics";
 import { ta, type AKey } from "@/lib/i18nAnalytics";
 
 type Area = Feature<Geometry, AreaProps>;
@@ -608,6 +608,60 @@ export function Passport({ lang, id, level, data, peers, parentId, score, onMore
       </dl>
       {level === "district" && scored && <p className="muted small">{ta(lang, "distDocNote")}</p>}
       {onMore && <button className="btn btn-ghost btn-sm" onClick={onMore}>{ta(lang, "passMore")}</button>}
+    </section>
+  );
+}
+
+/* ---------------------------------------------------------- new housing */
+
+/**
+ * "Will the district cope with a new housing complex?": residents = flats × occupied share ×
+ * household size (SIAT, region); children = residents × the district's own age shares.
+ * The occupied share is the reader's assumption and starts at 85%.
+ */
+export function NewHousing({ lang, data, id, regionId }: { lang: Lang; data: Datasets; id: string; regionId: string }) {
+  const [flats, setFlats] = useState(500);
+  const [occ, setOcc] = useState(85);
+  const shares = useMemo(() => ageShares(data, id), [data, id]);
+  const hh = latest(data.ind?.values.householdSize?.[regionId]);
+  const me = useMemo(() => profile(data, id), [data, id]);
+  const reg = useMemo(() => profile(data, regionId), [data, regionId]);
+  if (!shares || !hh) return null;
+  const residents = Math.max(0, flats) * (occ / 100) * hh.value;
+  const kids = residents * shares.s6_17;
+  const pre = residents * shares.s3_5;
+  const pps = me.pupilsPerSchool ?? reg.pupilsPerSchool;
+  const cov = me.preschoolCoverage ?? reg.preschoolCoverage;
+  const round = (v: number) => (v >= 100 ? Math.round(v / 10) * 10 : Math.round(v));
+  return (
+    <section className="block sim">
+      <h3>{ta(lang, "simTitle")}</h3>
+      <p className="muted small">{ta(lang, "simLead")}</p>
+      <div className="sim-in">
+        <label>
+          <span>{ta(lang, "simFlats")}</span>
+          <input type="number" inputMode="numeric" min={0} max={20000} step={50} value={flats}
+            onChange={e => setFlats(Math.min(20000, Math.max(0, Number(e.target.value) || 0)))} />
+        </label>
+        <label>
+          <span>{ta(lang, "simOcc")}: <b>{occ}%</b></span>
+          <input type="range" min={50} max={100} step={5} value={occ} aria-valuetext={`${occ}%`} onChange={e => setOcc(Number(e.target.value))} />
+        </label>
+      </div>
+      <p className="meta0">{ta(lang, "simHh", { v: fmt(lang, hh.value, 1), y: hh.year })}</p>
+      <dl className="sim-out" aria-live="polite">
+        <div><dt>{ta(lang, "simResidents")}</dt><dd>{fmt(lang, round(residents))}</dd></div>
+        <div>
+          <dt>{nb(ta(lang, "simKids"))}</dt><dd>{fmt(lang, round(kids))}</dd>
+          {pps && pps.value > 0 && <span className="pp-cmp">{ta(lang, "simKidsSub", { p: pct(lang, kids / pps.value), n: fmt(lang, pps.value) })}</span>}
+        </div>
+        <div>
+          <dt>{nb(ta(lang, "simPre"))}</dt><dd>{fmt(lang, round(pre))}</dd>
+          {cov && <span className="pp-cmp">{ta(lang, "simPreSub", { n: fmt(lang, round(pre * Math.min(1, cov.value))), c: pct(lang, cov.value) })}</span>}
+        </div>
+      </dl>
+      <p className="muted small">{ta(lang, "simNote")}</p>
+      <SiatLinks data={data} keys={["householdSize", "age3_5", "age6_7", "age8_15", "age16_17", "pop"]} lang={lang} />
     </section>
   );
 }

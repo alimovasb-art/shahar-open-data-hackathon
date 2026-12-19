@@ -125,6 +125,14 @@ export function schoolAgeProjection(d: Datasets, id: string, targetYear = 2030):
   return now > 0 ? { baseYear: base.year, now, target, targetYear, change: target / now - 1 } : null;
 }
 
+/** Shares of school-age (6–17) and preschool-age (3–5) children in an area's population, same year. */
+export function ageShares(d: Datasets, id: string): { year: string; s6_17: number; s3_5: number } | null {
+  const y = latest(series(d, "age6_7", id))?.year;
+  if (!y) return null;
+  const p = at(d, "pop", id, y), a = at(d, "age6_7", id, y), b = at(d, "age8_15", id, y), c = at(d, "age16_17", id, y), k = at(d, "age3_5", id, y);
+  return p && a != null && b != null && c != null && k != null ? { year: y, s6_17: (a + b + c) / p, s3_5: k / p } : null;
+}
+
 /* ------------------------------------------------------------- profiles */
 
 export type Profile = {

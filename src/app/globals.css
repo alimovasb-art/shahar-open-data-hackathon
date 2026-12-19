@@ -505,3 +505,14 @@ button.btn-ghost { background: var(--paper); font-family: inherit; cursor: point
   .tabs { margin: -12px -12px 12px; padding: 4px 12px 0; top: -12px; }
   .wt { grid-template-columns: minmax(0, 1fr) 96px 14px; }
 }
+
+/* new housing estimate */
+.sim-in { display: grid; grid-template-columns: 120px 1fr; gap: 14px; align-items: end; margin: 8px 0 6px; }
+.sim-in label { display: grid; gap: 4px; font-size: 12.5px; color: var(--ink-2); }
+.sim-in input[type="number"] { width: 100%; height: 38px; padding: 0 10px; border: 1px solid var(--line-2); border-radius: 8px; font: inherit; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink); background: var(--paper); }
+.sim-in input[type="number"]:focus-visible { outline: 2px solid var(--dome); outline-offset: 1px; }
+.sim-in input[type="range"] { width: 100%; height: 38px; accent-color: var(--dome); }
+.sim-out { margin: 8px 0; }
+.sim-out > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+.sim-out dt { font-size: 13px; color: var(--ink-2); }
+.sim-out dd { margin: 0; font-size: 18px; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }

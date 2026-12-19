@@ -11,7 +11,7 @@ import { legendRows, type Metric } from "@/lib/metrics";
 import TrendChart from "./TrendChart";
 import { DotStrip, RankBars, TargetMeter } from "./charts";
 import { areaBars, chartLabel, METRIC_COLOR, metricRef, metricText, metricValue, rankOf, type ListMetric, type ScoreOf } from "@/lib/areaMetrics";
-import { Passport } from "./Analytics";
+import { NewHousing, Passport } from "./Analytics";
 import type { Datasets, Score } from "@/lib/analytics";
 
 type Area = Feature<Geometry, AreaProps>;
@@ -403,6 +403,7 @@ export function DistrictPanel({ lang, region, district, siblings, shorts, pois, 
         </section>
         <DistrictPosition lang={lang} district={district} siblings={siblings} parent={region} stats={region.properties.id === CAPITAL ? stats : null} facData={facData} shorts={shorts} />
         <Passport lang={lang} id={district.properties.id} level="district" data={an.data} peers={peerIds} parentId={region.properties.id} score={an.scores.get(district.properties.id) ?? null} />
+        <NewHousing lang={lang} data={an.data} id={district.properties.id} regionId={region.properties.id} />
       </div>
     </>
   );
