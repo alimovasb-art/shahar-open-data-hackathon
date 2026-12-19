@@ -1,3 +1,4 @@
+import type { AccessFile, BenchFile, EnvFile, IndicatorsFile } from "./analytics";
 import { CAPITAL, type AreaFC, type FacilityData, type DataIndex, type ModelsManifest, type PoiFC, type TashkentStats } from "./types";
 
 const cache = new Map<string, Promise<unknown>>();
@@ -26,3 +27,7 @@ export const loadModels = () => load<ModelsManifest>("/models/models.json", true
 export const loadTashkent = () => load<TashkentStats>(`/data/stats/${CAPITAL}.json`, true);
 export const loadFacilities = (regionId: string) => load<FacilityData>(`/data/facilities/${regionId}.json`, true);
 export const loadIndex = () => load<DataIndex>("/data/index.json", true);
+export const loadIndicators = () => load<IndicatorsFile>("/data/stats/indicators.json", true);
+export const loadEnvironment = () => load<EnvFile>("/data/stats/environment.json", true);
+export const loadAccess = () => load<AccessFile>("/data/stats/access.json", true);
+export const loadBenchmarks = () => load<BenchFile>("/data/stats/benchmarks.json", true);

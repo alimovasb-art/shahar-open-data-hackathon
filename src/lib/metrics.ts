@@ -3,8 +3,8 @@ import { fmt, trendForecast } from "./format";
 import { GROWTH_COLORS, GROWTH_STEPS } from "./mapStyle";
 
 /** What the district colours mean. School and kindergarten views exist where official district figures exist (Tashkent). */
-export type Metric = "growth" | "schools" | "kinder";
-export const METRICS: Metric[] = ["growth", "schools", "kinder"];
+export type Metric = "growth" | "schools" | "kinder" | "urgency";
+export const METRICS: Metric[] = ["growth", "schools", "kinder", "urgency"];
 
 // One warm ramp for every metric: light = calm, dark = more pressure.
 export const RAMP = GROWTH_COLORS;
@@ -32,6 +32,12 @@ export const METRIC_SPEC: Record<Metric, Spec> = {
       const d = s?.districts.find(x => x.id === a.id);
       return d && d.schools ? d.pupils / d.schools : null;
     },
+    label: (lang, v) => fmt(lang, v),
+  },
+  urgency: {
+    // the 0–100 pressure index (lib/analytics.ts); the value comes from the scores, not the area
+    steps: [20, 40, 60, 80],
+    value: () => null,
     label: (lang, v) => fmt(lang, v),
   },
   kinder: {

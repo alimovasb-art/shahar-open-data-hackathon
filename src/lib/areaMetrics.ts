@@ -13,7 +13,7 @@ type Area = Feature<Geometry, AreaProps>;
 export type ListMetric = Metric | "population";
 
 export const METRIC_COLOR: Record<ListMetric, string> = {
-  growth: "#C9713A", population: "#1E3A6B", schools: KIND_COLOR.school, kinder: KIND_COLOR.kindergarten,
+  growth: "#C9713A", population: "#1E3A6B", schools: KIND_COLOR.school, kinder: KIND_COLOR.kindergarten, urgency: "#A6532A",
 };
 
 /** A short label for charts: no "район", "область", "город". The capital keeps its "city" mark,
@@ -25,8 +25,12 @@ export function chartLabel(a: Area, lang: Lang, shorts?: Record<string, Names | 
 }
 
 /** The value one area has for a metric, and how to print it. */
-export function metricValue(a: Area, metric: ListMetric, stats: TashkentStats | null): number | null {
+/** Index scores by area id, for the "urgency" metric (computed in lib/analytics.ts). */
+export type ScoreOf = (id: string) => number | null;
+
+export function metricValue(a: Area, metric: ListMetric, stats: TashkentStats | null, scoreOf?: ScoreOf): number | null {
   if (metric === "population") return trendForecast(a.properties.population)?.latest ?? null;
+  if (metric === "urgency") return scoreOf?.(a.properties.id) ?? null;
   return METRIC_SPEC[metric].value(a.properties, stats);
 }
 export function metricText(lang: Lang, metric: ListMetric, v: number) {
@@ -36,10 +40,10 @@ export function metricText(lang: Lang, metric: ListMetric, v: number) {
 }
 
 /** Bars sorted so the most pressure comes first; rows the reader can open. */
-export function areaBars(items: Area[], metric: ListMetric, lang: Lang, stats: TashkentStats | null, shorts?: Record<string, Names | undefined>): BarRow[] {
+export function areaBars(items: Area[], metric: ListMetric, lang: Lang, stats: TashkentStats | null, shorts?: Record<string, Names | undefined>, scoreOf?: ScoreOf): BarRow[] {
   const invert = metric === "kinder";
   return items
-    .map(a => ({ a, v: metricValue(a, metric, stats) }))
+    .map(a => ({ a, v: metricValue(a, metric, stats, scoreOf) }))
     .filter((x): x is { a: Area; v: number } => x.v != null)
     .sort((x, y) => (invert ? x.v - y.v : y.v - x.v))
     .map(({ a, v }) => {
