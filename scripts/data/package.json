@@ -1,0 +1,1 @@
+{"name":"shahar-data","private":true,"version":"0.1.0","type":"module","scripts":{"all":"node 01-boundaries.mjs && node 02-poi.mjs && node 03-index.mjs && node 04-soato.mjs"},"dependencies":{"@turf/turf":"^7.5.1","mapshaper":"^0.8.23","osmtogeojson":"^3.0.0-beta.5","polylabel":"^2.1.0"}}
