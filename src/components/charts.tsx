@@ -81,7 +81,7 @@ export function RankBars({ rows: all, color, refLine = null, onPick, focusId = n
           return (
             <li key={r.id} className={focusId === r.id ? "is-focus" : undefined}>
               {onPick
-                ? <button className="rb-grid rb-row" onClick={() => onPick(r.id)} title={r.detail} aria-label={`${r.label}: ${r.display}${r.detail ? `. ${r.detail}` : ""}`}>{inner}</button>
+                ? <button className="rb-grid rb-row" onClick={() => onPick(r.id)} title={r.detail} aria-current={focusId === r.id ? "true" : undefined} aria-label={`${r.label}: ${r.display}${r.detail ? `. ${r.detail}` : ""}`}>{inner}</button>
                 : <div className="rb-grid rb-row" title={r.detail}>{inner}</div>}
             </li>
           );

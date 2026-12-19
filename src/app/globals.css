@@ -231,7 +231,7 @@ h2[tabindex="-1"]:focus { outline: none; }
 
 /* ---------- charts (see components/charts.tsx) ---------- */
 .rb { margin: 6px 0 0; --c: var(--dome); }
-.rb-grid { display: grid; grid-template-columns: minmax(118px, 40%) 1fr 60px; align-items: center; column-gap: 10px; }
+.rb-grid { display: grid; grid-template-columns: minmax(118px, 40%) 1fr var(--val-w, 60px); align-items: center; column-gap: 10px; }
 .rb-head { height: 18px; }
 .rb-head .rb-track { height: 18px; }
 .rb-ref-l { position: absolute; bottom: 1px; white-space: nowrap; font-size: 11.5px; color: var(--ink-2); }

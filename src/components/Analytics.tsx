@@ -221,7 +221,7 @@ function Dumbbell({ rows, lang, onPick, caption, unit }: {
   const X = (v: number) => (v / hi) * 100;
   const sorted = [...rows].sort((a, b) => b.to - a.to);
   return (
-    <figure className="rb db">
+    <figure className="rb db" style={{ ["--val-w" as string]: "74px" }}>
       <figcaption className="sr-only">{caption}</figcaption>
       <div className="lg" aria-hidden="true">
         <span><i className="lg-dot" style={{ background: "var(--mark-mute)" }} />{ta(lang, "lg2000s")}</span>
@@ -239,7 +239,7 @@ function Dumbbell({ rows, lang, onPick, caption, unit }: {
                 <i className="db-dot is-from" style={{ left: `${X(r.from)}%` }} />
                 <i className="db-dot is-to" style={{ left: `${X(r.to)}%` }} />
               </span>
-              <span className="rb-val">{signed(lang, r.to - r.from, 0)}</span>
+              <span className="rb-val">{fmt(lang, r.from)}→{fmt(lang, r.to)}</span>
             </>
           );
           return (
