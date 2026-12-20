@@ -1,4 +1,4 @@
-# Shahar: web app
+# Shahar Pulse: web app
 
 Map of Uzbekistan with official statistics by region and district: population and where its growth comes from, schools and kindergartens, doctors, housing, incomes, utilities, heat and air quality, and Uzbekistan next to its neighbours. A 0–100 pressure index compares areas with each other, with weights the reader can change. Schools, kindergartens, clinics and hospitals are shown on the map, some as 3D models. Russian, Uzbek and English.
 

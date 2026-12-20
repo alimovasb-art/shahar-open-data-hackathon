@@ -498,7 +498,7 @@ export function CountryTabs({ lang, regions, data, scores, weights, onWeights, t
   const repRef = useRef<HTMLDivElement>(null);
   const now = new Date();
   const stamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-  const base = `shahar-${city ? "tashkent" : "uzbekistan"}-${stamp}`;
+  const base = `shahar-pulse-${city ? "tashkent" : "uzbekistan"}-${stamp}`;
   const saveXlsx = async () => {
     if (busy) return;
     setBusy("xlsx"); setFailed(false);
@@ -545,7 +545,7 @@ export function CountryTabs({ lang, regions, data, scores, weights, onWeights, t
       {busy === "pdf" && createPortal(
         <div ref={repRef} className="report" aria-hidden="true" inert>
           <header className="rep-cover">
-            <p className="rep-brand">Shahar</p>
+            <p className="rep-brand">Shahar Pulse</p>
             <h1>{title}</h1>
             {sub && <p>{sub}</p>}
             <p className="rep-meta">{t("repDate", { d: new Date().toLocaleDateString(lang === "en" ? "en-GB" : lang === "uz" ? "uz-Latn-UZ" : "ru-RU") })}</p>
@@ -861,7 +861,7 @@ export function NewHousing({ lang, data, id, regionId, name, sim, facData = null
       const { downloadPdf } = await import("./exportFiles");
       const now = new Date();
       const d = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-      await downloadPdf(copy, `Shahar-${name.replace(/[\\/:*?"<>|]+/g, "").replace(/\s+/g, "-")}-${d}.pdf`, `${d}  ·  siat.stat.uz, OpenStreetMap, ${POWER_NORM.doc.en}`);
+      await downloadPdf(copy, `Shahar-Pulse-${name.replace(/[\\/:*?"<>|]+/g, "").replace(/\s+/g, "-")}-${d}.pdf`, `${d}  ·  siat.stat.uz, OpenStreetMap, ${POWER_NORM.doc.en}`);
     } finally {
       wrap.remove();
       setBusy(false);

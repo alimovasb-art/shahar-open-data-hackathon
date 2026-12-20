@@ -1,6 +1,6 @@
 # Tashkent at building level
 
-Files for the walking-access view of Tashkent, built by our ShaharPulse pipeline
+Files for the walking-access view of Tashkent, built by the Shahar Pulse pipeline
 (github.com/AsanAshirov/OpenData-Challenge, commit 8cd0691, 20.12.2026).
 
 | File | What it is | Source | Licence |

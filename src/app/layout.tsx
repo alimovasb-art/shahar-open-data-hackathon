@@ -5,7 +5,7 @@ import "./globals.css";
 const onest = Onest({ variable: "--font-onest", subsets: ["latin", "cyrillic"], display: "swap" });
 
 export const metadata: Metadata = {
-  title: "Shahar · Аналитика районов Узбекистана",
+  title: "Shahar Pulse · Аналитика районов Узбекистана",
   description: "Карта Узбекистана: население регионов и районов, прогноз до 2030 года, школы, детские сады и больницы на карте.",
 };
 

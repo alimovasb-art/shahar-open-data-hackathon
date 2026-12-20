@@ -244,7 +244,7 @@ export async function downloadPdf(root: HTMLElement, fileName: string, footer: s
     pdf.setPage(i);
     pdf.setFontSize(8);
     pdf.setTextColor(120);
-    pdf.text(`Shahar  ·  ${footer}`, M, 297 - 7);
+    pdf.text(`Shahar Pulse  ·  ${footer}`, M, 297 - 7);
     pdf.text(`${i} / ${n}`, 210 - M, 297 - 7, { align: "right" });
   }
   pdf.save(fileName);

@@ -370,7 +370,7 @@ export function DistrictPanel({ lang, region, district, siblings, shorts, pois, 
             (document.getElementById("sim-flats") as HTMLInputElement | null)?.focus({ preventScroll: true });
           }}>{ta(lang, "simGo")}</button>
           <a className="btn btn-ghost btn-sm" target="_blank" rel="noopener noreferrer"
-            href={`https://t.me/share/url?url=${encodeURIComponent(typeof window === "undefined" ? "" : window.location.href)}&text=${encodeURIComponent(`${nameOf(district.properties.name, lang)} · Shahar`)}`}>
+            href={`https://t.me/share/url?url=${encodeURIComponent(typeof window === "undefined" ? "" : window.location.href)}&text=${encodeURIComponent(`${nameOf(district.properties.name, lang)} · Shahar Pulse`)}`}>
             {ta(lang, "shareTg")}
           </a>
         </div>

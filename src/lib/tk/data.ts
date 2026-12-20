@@ -1,5 +1,5 @@
 // Tashkent at building level: walking distances over the street network, residents per 90 m cell, facilities and parks.
-// Built from OpenStreetMap (ODbL) in the ShaharPulse pipeline; the files live in public/data/tk.
+// Built from OpenStreetMap (ODbL) in the Shahar Pulse pipeline; the files live in public/data/tk.
 import type { FeatureCollection } from "geojson";
 
 export const TK = "/data/tk/";

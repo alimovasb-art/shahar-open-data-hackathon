@@ -152,7 +152,7 @@ export default function MapApp() {
 
   useEffect(() => {
     document.documentElement.lang = lang === "uz" ? "uz-Latn" : lang;
-    document.title = `Shahar · ${translate(lang, "appSub")}`;
+    document.title = `Shahar Pulse · ${translate(lang, "appSub")}`;
     localStorage.setItem("sp-lang", lang);
   }, [lang]);
 
@@ -512,7 +512,7 @@ export default function MapApp() {
       <div className="topbar">
         <div className="brandbox">
           <Image src="/brand/logo-mark.svg" alt="" width={32} height={32} priority />
-          <div className="brand-txt"><span className="brand-name">Shahar</span><span className="brand-sub">{t("appSub")}</span></div>
+          <div className="brand-txt"><span className="brand-name">Shahar Pulse</span><span className="brand-sub">{t("appSub")}</span></div>
         </div>
         <SearchBox lang={lang} items={searchItems} onFocus={loadAllRegions}
           onPick={i => go({ regionId: i.regionId, districtId: i.districtId ?? null, poiId: i.poiId ?? null })} />
