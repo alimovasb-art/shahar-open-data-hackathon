@@ -519,11 +519,12 @@ button.btn-ghost { background: var(--paper); font-family: inherit; cursor: point
 .sim-out { margin: 8px 0; }
 .sim-total { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; column-gap: 12px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
 .sim-total span { font-size: 13px; color: var(--ink-2); }
-.sim-total b { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sim-total b { font-size: 24px; font-weight: 700; }
 .sim-total small { grid-column: 1 / -1; margin-top: 2px; font-size: 12px; color: var(--ink-3); }
 .agemix { margin: 10px 0 4px; }
-.agebar { display: flex; gap: 2px; height: 14px; margin-bottom: 10px; }
-.agebar i { display: block; min-width: 3px; height: 100%; }
+/* thin segmented bar: 8px, fully rounded ends, 2px surface gaps, no text on it */
+.agebar { display: flex; gap: 2px; height: 8px; margin-bottom: 10px; }
+.agebar i { display: block; min-width: 2px; height: 100%; }
 .agebar i:first-child { border-radius: 4px 0 0 4px; }
 .agebar i:last-child { border-radius: 0 4px 4px 0; }
 .agelist { display: grid; gap: 5px; margin: 0 0 6px; padding: 0; list-style: none; font-size: 13px; color: var(--ink-2); }
@@ -539,7 +540,7 @@ button.btn-ghost { background: var(--paper); font-family: inherit; cursor: point
 .need { display: flex; flex-direction: column; padding: 12px; border: 1px solid var(--line); border-radius: var(--r); background: var(--paper); }
 .need-t { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-2); }
 .need-t i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
-.need-v { margin-top: 4px; font-size: 24px; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.need-v { margin-top: 4px; font-size: 24px; font-weight: 700; line-height: 1.15; }
 .need-v small { margin-left: 5px; font-size: 13px; font-weight: 500; color: var(--ink-2); }
 .need-s { margin: 2px 0 10px; font-size: 12px; line-height: 1.35; color: var(--ink-3); }
 .pictos { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 4px; }
@@ -554,8 +555,11 @@ button.btn-ghost { background: var(--paper); font-family: inherit; cursor: point
 .sim-plot-btns { display: flex; gap: 6px; }
 .block .sim-plot .btn-sm { margin-top: 0; height: 32px; }
 .sim-plot p { margin: 6px 0 0; }
-.verdict { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 10px; margin: 10px 0; padding: 12px 14px; border-radius: var(--r); background: color-mix(in srgb, var(--v) 9%, var(--paper)); border: 1px solid color-mix(in srgb, var(--v) 38%, var(--paper)); }
-.v-dot { width: 14px; height: 14px; margin-top: 2px; border-radius: 50%; background: var(--v); }
+.verdict { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 10px; margin: 10px 0; padding: 12px 14px; border-radius: var(--r); background: color-mix(in srgb, var(--v) 9%, var(--paper)); border: 1px solid color-mix(in srgb, var(--v) 38%, var(--paper)); }
+.v-dot { width: 20px; height: 20px; margin-top: 1px; }
+.v-dot circle { fill: var(--v); }
+.v-dot path { fill: none; stroke: #fff; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.v-cond .v-dot path { stroke: var(--ink); }
 .v-k { display: block; font-size: 12px; color: var(--ink-2); }
 .verdict b { display: block; font-size: 16px; line-height: 1.3; color: var(--ink); }
 .verdict p { margin: 4px 0 0; font-size: 13px; line-height: 1.45; color: var(--ink); }

@@ -707,35 +707,43 @@ const monthYear = (lang: Lang, s?: string) => {
   return m ? new Date(Number(m[1]), Number(m[2]) - 1, 15).toLocaleDateString(LOCALE[lang], { month: "long", year: "numeric" }) : s ?? "";
 };
 type Verdict = "ok" | "cond" | "no";
-const VERDICT: Record<Verdict, { title: AKey; color: string }> = {
-  ok: { title: "simOk", color: "var(--dome-300)" },
-  cond: { title: "simCond", color: "var(--ochre)" },
-  no: { title: "simNo", color: "var(--k-hospital)" },
+// status colours stay apart from the facility (series) colours; each comes with an icon and a label
+const VERDICT: Record<Verdict, { title: AKey; color: string; icon: string }> = {
+  ok: { title: "simOk", color: "#0AAC23", icon: "M5 10.5l3.2 3.2L15 7" },
+  cond: { title: "simCond", color: "#FBB315", icon: "M10 5.5v5.5M10 14.2v.3" },
+  no: { title: "simNo", color: "#DC3C3D", icon: "M6.5 6.5l7 7M13.5 6.5l-7 7" },
 };
 
 type Shares = NonNullable<ReturnType<typeof ageShares>>;
 
-/** New residents by age: a bar in proportion and the counts. School and preschool ages wear the facility colours. */
+/** Context ages: one light grey, so the two ages that need places stand out. */
+const AGE_CONTEXT = "#B4C0BD";
+
+/**
+ * New residents by age: a thin segmented bar above the list that names each part and gives its
+ * figures (the list is the bar's table). Emphasis: school and preschool ages wear the facility
+ * colours (validated pair), the other ages share one context grey; the order is the age order.
+ */
 function AgeMix({ lang, residents, shares }: { lang: Lang; residents: number; shares: Shares }) {
   const full = shares.s0_2 != null && shares.s65 != null;
   const rows: Array<{ k: AKey; share: number; color: string; key?: boolean }> = full
     ? [
-      { k: "simA0", share: shares.s0_2!, color: "#B7C4C1" },
+      { k: "simA0", share: shares.s0_2!, color: AGE_CONTEXT },
       { k: "simA3", share: shares.s3_5, color: KIND_COLOR.kindergarten, key: true },
       { k: "simA6", share: shares.s6_17, color: KIND_COLOR.school, key: true },
-      { k: "simA18", share: Math.max(0, 1 - shares.s0_2! - shares.s3_5 - shares.s6_17 - shares.s65!), color: "#97A6A3" },
-      { k: "simA65", share: shares.s65!, color: "#6E7E7B" },
+      { k: "simA18", share: Math.max(0, 1 - shares.s0_2! - shares.s3_5 - shares.s6_17 - shares.s65!), color: AGE_CONTEXT },
+      { k: "simA65", share: shares.s65!, color: AGE_CONTEXT },
     ]
     : [
       { k: "simA3", share: shares.s3_5, color: KIND_COLOR.kindergarten, key: true },
       { k: "simA6", share: shares.s6_17, color: KIND_COLOR.school, key: true },
-      { k: "simAOther", share: Math.max(0, 1 - shares.s3_5 - shares.s6_17), color: "#97A6A3" },
+      { k: "simAOther", share: Math.max(0, 1 - shares.s3_5 - shares.s6_17), color: AGE_CONTEXT },
     ];
   const n = (sh: number) => (residents * sh >= 100 ? Math.round((residents * sh) / 10) * 10 : Math.round(residents * sh));
   return (
     <div className="agemix">
       <div className="agebar" aria-hidden="true">
-        {rows.map(r => <i key={r.k} style={{ flexGrow: r.share, background: r.color }} />)}
+        {rows.filter(r => r.share > 0).map(r => <i key={r.k} style={{ flexGrow: r.share, background: r.color }} title={`${ta(lang, r.k)}: ${fmt(lang, n(r.share))} (${pct(lang, r.share)})`} />)}
       </div>
       <ul className="agelist">
         {rows.map(r => (
@@ -940,7 +948,7 @@ export function NewHousing({ lang, data, id, regionId, name, sim, facData = null
 
       {verdict && (
         <div className={`verdict v-${verdict}`} style={{ ["--v" as string]: VERDICT[verdict].color }} role="status">
-          <span className="v-dot" aria-hidden="true" />
+          <svg className="v-dot" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" /><path d={VERDICT[verdict].icon} /></svg>
           <div>
             <span className="v-k">{ta(lang, "simVerdict")}</span>
             <b>{ta(lang, VERDICT[verdict].title)}</b>
