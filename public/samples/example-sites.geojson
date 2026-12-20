@@ -1,0 +1,12 @@
+{
+  "type": "FeatureCollection",
+  "name": "example-sites",
+  "features": [
+    { "type": "Feature", "properties": { "name": "Example site 1", "note": "sample points to try the upload" }, "geometry": { "type": "Point", "coordinates": [69.2085, 41.2195] } },
+    { "type": "Feature", "properties": { "name": "Example site 2", "note": "sample points to try the upload" }, "geometry": { "type": "Point", "coordinates": [69.2290, 41.2330] } },
+    { "type": "Feature", "properties": { "name": "Example site 3", "note": "sample points to try the upload" }, "geometry": { "type": "Point", "coordinates": [69.3340, 41.2150] } },
+    { "type": "Feature", "properties": { "name": "Example site 4", "note": "sample points to try the upload" }, "geometry": { "type": "Point", "coordinates": [69.3420, 41.2990] } },
+    { "type": "Feature", "properties": { "name": "Example site 5", "note": "sample points to try the upload" }, "geometry": { "type": "Point", "coordinates": [69.1980, 41.2810] } },
+    { "type": "Feature", "properties": { "name": "Example site 6", "note": "sample points to try the upload" }, "geometry": { "type": "Point", "coordinates": [69.1720, 41.3020] } }
+  ]
+}

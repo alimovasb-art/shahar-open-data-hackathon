@@ -18,12 +18,17 @@ export type SearchItem = {
 export const norm = (s: string) =>
   s.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[ʻʼ'‘’`]/g, "").replace(/ё/g, "е").replace(/\s+/g, " ").trim();
 
-export default function SearchBox({ lang, items, onPick, onFocus }: {
+export default function SearchBox({ lang, items, onPick, onFocus, demo = null }: {
   lang: Lang; items: SearchItem[]; onPick: (i: SearchItem) => void; onFocus?: () => void;
+  /** a query typed in for the reader (the guided tour); null clears it */
+  demo?: string | null;
 }) {
-  const [q, setQ] = useState("");
-  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState(demo ?? "");
+  const [open, setOpen] = useState(!!demo);
   const [active, setActive] = useState(0);
+  // follow the demo query, adjusted while rendering rather than in an effect
+  const [demoSeen, setDemoSeen] = useState(demo);
+  if (demo !== demoSeen) { setDemoSeen(demo); setQ(demo ?? ""); setOpen(!!demo); setActive(0); }
   const listId = useId();
   const input = useRef<HTMLInputElement>(null);
 

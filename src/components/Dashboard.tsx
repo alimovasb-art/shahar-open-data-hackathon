@@ -98,11 +98,13 @@ function Src({ items }: { items: Array<[string, string]> }) {
 
 /* ---------------------------------------------------------------- city */
 
-export function CityDashboard({ lang, region, districts, stats, facData, shorts, onPick, onClose, data, scores, weights, onWeights, tab, onTab, focus, onFocus }: {
+export function CityDashboard({ lang, region, districts, stats, facData, shorts, onPick, onClose, data, scores, weights, onWeights, tab, onTab, focus, onFocus, census }: {
   lang: Lang; region: Area; districts: Area[]; stats: TashkentStats | null; facData: FacilityData | null;
   shorts?: Record<string, Names | undefined>; onPick: (id: string) => void; onClose: () => void;
   data: Datasets; scores: Map<string, Score>; weights: Weights; onWeights: (w: Weights) => void;
   tab: DashTab; onTab: (t: DashTab) => void; focus: string | null; onFocus: (id: string) => void;
+  /** the census tab, made by the app, which keeps the reader's file */
+  census?: React.ReactNode;
 }) {
   const t = (k: Parameters<typeof translate>[1], v?: Record<string, string | number>) => translate(lang, k, v);
   const f = trendForecast(region.properties.population);
@@ -122,7 +124,7 @@ export function CityDashboard({ lang, region, districts, stats, facData, shorts,
   return (
     <Sheet lang={lang} title={cap(t("dashTitle", { name: nameOf(region.properties.name, lang) }))} sub={t("dashSubCity", { n: districts.length })} onClose={onClose}>
       <CountryTabs scope="city" title={cap(t("dashTitle", { name: nameOf(region.properties.name, lang) }))} sub={t("dashSubCity", { n: districts.length })} lang={lang} regions={districts} data={data} scores={scores} weights={weights} onWeights={onWeights}
-        tab={tab} onTab={onTab} focus={focus} onFocus={onFocus} onPick={onPick} overview={<>
+        tab={tab} onTab={onTab} focus={focus} onFocus={onFocus} onPick={onPick} census={census} overview={<>
       <div className="dash-kpis">
         {f && <Tile label={t("population")} value={fmt(lang, f.latest)} sub={t("tilePopSub", { g: signedPct(lang, f.cagr), f: compact(lang, f.value) })} />}
         {stats && <Tile label={t("tileSchools")} value={fmt(lang, sum("schools"))} sub={t("tileSchoolsSub", { p: fmt(lang, sum("pupils")), a: fmt(lang, stats.city.pupilsPerSchool) })} />}

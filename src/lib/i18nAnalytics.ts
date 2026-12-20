@@ -10,6 +10,7 @@ const ru = {
   tab_living: "Жильё и доходы",
   tab_climate: "Климат и воздух",
   tab_world: "Соседи",
+  tab_census: "Перепись 2026 и прогноз",
   tabsAria: "Разделы аналитики",
 
   idxLead: "Индекс сравнивает регионы между собой: 100 — самая высокая нагрузка на школы, детские сады и врачей среди {n} регионов, 0 — самая низкая. Веса можно менять, индекс пересчитывается сразу.",
@@ -288,6 +289,7 @@ const uz: Partial<Record<Key, string>> = {
   tab_living: "Uy-joy va daromad",
   tab_climate: "Iqlim va havo",
   tab_world: "Qoʻshnilar",
+  tab_census: "Roʻyxat 2026 va prognoz",
   tabsAria: "Tahlil boʻlimlari",
 
   idxLead: "Indeks hududlarni bir-biri bilan solishtiradi: 100 — {n} ta hudud ichida maktab, bogʻcha va shifokorlarga eng yuqori yuklama, 0 — eng past. Vaznlarni oʻzgartirish mumkin, indeks darhol qayta hisoblanadi.",
@@ -564,6 +566,7 @@ const en: Partial<Record<Key, string>> = {
   tab_living: "Housing & income",
   tab_climate: "Climate & air",
   tab_world: "Neighbours",
+  tab_census: "Census 2026 and forecast",
   tabsAria: "Analytics sections",
 
   idxLead: "The index compares the regions with one another: 100 is the heaviest pressure on schools, preschools and doctors among the {n} regions, 0 the lightest. Change the weights and the index updates at once.",
