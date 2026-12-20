@@ -2,7 +2,7 @@
  * The new-housing simulator: geometry around the plot and the electric-load norm.
  * The demand formulas live in components/Analytics.tsx (NewHousing), next to the inputs.
  */
-import type { Polygon } from "geojson";
+import type { Geometry, Polygon, Position } from "geojson";
 import type { Lang } from "./types";
 
 export type LngLat = [number, number];
@@ -30,6 +30,22 @@ export function circle(c: LngLat, rKm: number, n = 72): Polygon {
     ring.push([c[0] + dLng * Math.cos(a), c[1] + dLat * Math.sin(a)]);
   }
   return { type: "Polygon", coordinates: [ring] };
+}
+
+/** Is the point inside a polygon or multipolygon (ray casting, holes respected)? */
+export function contains(g: Geometry, p: LngLat): boolean {
+  const inRing = (ring: Position[]) => {
+    let inside = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [xi, yi] = ring[i], [xj, yj] = ring[j];
+      if (yi > p[1] !== yj > p[1] && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  };
+  const inPoly = (rings: Position[][]) => rings.length > 0 && inRing(rings[0]) && !rings.slice(1).some(inRing);
+  if (g.type === "Polygon") return inPoly(g.coordinates);
+  if (g.type === "MultiPolygon") return g.coordinates.some(inPoly);
+  return false;
 }
 
 export type Stove = "gas" | "electric";

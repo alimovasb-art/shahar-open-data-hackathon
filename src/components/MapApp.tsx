@@ -18,7 +18,7 @@ import { fmt, signedPct, trendForecast } from "@/lib/format";
 import { classOf, METRIC_SPEC, type Metric } from "@/lib/metrics";
 import type { AreaFC, AreaProps, DataIndex, FacilityData, Lang, ModelsManifest, PoiFC, PoiKind, Selection, TashkentStats } from "@/lib/types";
 import { CAPITAL, POI_KINDS } from "@/lib/types";
-import { circle, km, PLOT_KM } from "@/lib/sim";
+import { circle, contains, km, PLOT_KM } from "@/lib/sim";
 
 type Area = Feature<Geometry, AreaProps>;
 const UZ_BBOX: [number, number, number, number] = [55.9, 37.1, 73.2, 45.6];
@@ -104,6 +104,7 @@ export default function MapApp() {
   const [plot, setPlot] = useState<{ at: [number, number]; districtId: string } | null>(null);
   // picking belongs to the district it started in, so leaving the district ends it
   const [pickingFor, setPickingFor] = useState<string | null>(null);
+  const [pickDistrict, setPickDistrict] = useState<string | null>(null);
   const setWeights = useCallback((w: Weights) => { setWeightsState(w); localStorage.setItem("sp-weights", JSON.stringify(w)); }, []);
   const onIndex = useCallback((focus?: string) => setDash({ kind: "country", tab: "index", focus: focus ?? null }), []);
   const closeDash = useCallback(() => setDash(null), []);
@@ -191,6 +192,8 @@ export default function MapApp() {
     }
     return n;
   }, [plotHere, pois]);
+  // leaving the district ends picking (adjusted while rendering, not in an effect)
+  if (pickDistrict !== sel.districtId) { setPickDistrict(sel.districtId); if (pickingFor !== null) setPickingFor(null); }
   const picking = pickingFor !== null && pickingFor === sel.districtId && !sel.poiId;
   useEffect(() => {
     if (!picking) return;
@@ -356,7 +359,12 @@ export default function MapApp() {
         areaSub={areaSub}
         picking={picking && level === "district"}
         plot={plotMap}
-        onPlot={at => { if (sel.districtId) setPlot({ at, districtId: sel.districtId }); setPickingFor(null); }}
+        onPlot={at => {
+          // only a point inside the selected district; elsewhere picking simply goes on
+          if (!sel.districtId || (districtArea && !contains(districtArea.geometry, at))) return;
+          setPlot({ at, districtId: sel.districtId });
+          setPickingFor(null);
+        }}
       />
 
       {picking && level === "district" && <div className="pick-hint" role="status">{ta(lang, "simPickHint")}</div>}
