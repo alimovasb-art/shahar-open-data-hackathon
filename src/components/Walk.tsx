@@ -77,9 +77,11 @@ export function WalkCard({ lang, fig, city, mode, on, onToggle, onMode }: {
 
 const TICKS = ["<5", "5–10", "10–15", "15–20", "20+"];
 /** the legend on the map: which facility the minutes are counted to, the colour steps, the 3D layers button */
-export function WalkLegend({ lang, mode, onMode, zoomedIn, x3d, onX3d }: {
+export function WalkLegend({ lang, mode, onMode, zoomedIn, x3d, onX3d, catchment = false }: {
   lang: Lang; mode: WalkMode; onMode: (m: WalkMode) => void; zoomedIn: boolean;
   x3d: "off" | "busy" | "on"; onX3d: () => void;
+  /** a facility is selected and the streets within 15 minutes of it are drawn */
+  catchment?: boolean;
 }) {
   const all = mode === "m15";
   return (
@@ -97,7 +99,10 @@ export function WalkLegend({ lang, mode, onMode, zoomedIn, x3d, onX3d }: {
         <div className="wk-ticks">{(all ? ["4", "3", "2", "1", "0"] : TICKS).map(t => <span key={t}>{t}</span>)}</div>
       </div>
       <div className="wk-foot">
-        <span className="wk-hint">{x3d === "on" ? tw(lang, "wkX3dHint") : zoomedIn ? tw(lang, "wkHint") : tw(lang, "wkHintFar")}</span>
+        <span className="wk-hint">
+          {catchment && x3d === "off" && <i className="wk-catch-key" aria-hidden="true"><s /><s /><s /></i>}
+          {x3d === "on" ? tw(lang, "wkX3dHint") : catchment ? tw(lang, "wkCatch") : zoomedIn ? tw(lang, "wkHint") : tw(lang, "wkHintFar")}
+        </span>
         {zoomedIn && (
           <button className={x3d === "on" ? "btn btn-ghost btn-sm wk-x3d" : "btn btn-primary btn-sm wk-x3d"} onClick={onX3d} disabled={x3d === "busy"} aria-pressed={x3d === "on"} aria-busy={x3d === "busy"}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5M3 17.5l9 5 9-5" /></svg>

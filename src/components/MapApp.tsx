@@ -472,8 +472,8 @@ export default function MapApp() {
       />
 
       {picking && level === "district" && <div className="pick-hint" role="status">{ta(lang, "simPickHint")}</div>}
-      {walkOn && tkMeta && (
-        <WalkLegend lang={lang} mode={walkMode} onMode={setWalkMode} zoomedIn={mapZoom >= 12.4} x3d={x3d} onX3d={onX3d} />
+      {walkOn && tkMeta && !(narrow && walkB && x3d === "off") && (
+        <WalkLegend lang={lang} mode={walkMode} onMode={setWalkMode} zoomedIn={mapZoom >= 12.4} x3d={x3d} onX3d={onX3d} catchment={!!walkCatchFc} />
       )}
       {walkOn && walkB && x3d === "off" && <WalkBuildingCard lang={lang} b={walkB} onClose={() => setWalkB(null)} />}
 
