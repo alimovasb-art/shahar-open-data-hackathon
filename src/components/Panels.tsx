@@ -11,7 +11,8 @@ import { legendRows, type Metric } from "@/lib/metrics";
 import TrendChart from "./TrendChart";
 import { DotStrip, RankBars, TargetMeter } from "./charts";
 import { areaBars, chartLabel, METRIC_COLOR, metricRef, metricText, metricValue, rankOf, type ListMetric, type ScoreOf } from "@/lib/areaMetrics";
-import { NewHousing, Passport } from "./Analytics";
+import { NewHousing, Passport, type SimProps } from "./Analytics";
+import { ta } from "@/lib/i18nAnalytics";
 import type { Datasets, Score } from "@/lib/analytics";
 
 type Area = Feature<Geometry, AreaProps>;
@@ -343,9 +344,9 @@ function Pin({ kind }: { kind: PoiKind }) {
   return <span className="pin" aria-hidden="true" dangerouslySetInnerHTML={{ __html: markerSvg(kind) }} />;
 }
 
-export function DistrictPanel({ lang, region, district, siblings, shorts, pois, kinds, onToggleKind, stats, facData = null, coverage, onPoi, onBack, an }: {
+export function DistrictPanel({ lang, region, district, siblings, shorts, pois, kinds, onToggleKind, stats, facData = null, coverage, onPoi, onBack, an, sim }: {
   lang: Lang; region: Area; district: Area; siblings: Area[]; shorts?: Record<string, Names | undefined>; pois: Poi[]; kinds: Set<PoiKind>; onToggleKind: (k: PoiKind) => void; facData?: FacilityData | null;
-  stats: TashkentStats | null; coverage: DataIndex["regions"][number] | null; onPoi: (id: string) => void; onBack: () => void; an: AnalyticsProps;
+  stats: TashkentStats | null; coverage: DataIndex["regions"][number] | null; onPoi: (id: string) => void; onBack: () => void; an: AnalyticsProps; sim?: SimProps;
 }) {
   const peerIds = useMemo(() => siblings.map(a => a.properties.id), [siblings]);
   const [listKind, setListKind] = useState<PoiKind | null>(null);
@@ -360,6 +361,17 @@ export function DistrictPanel({ lang, region, district, siblings, shorts, pois, 
       </header>
       <div className="p-body">
         <Kpis area={district} lang={lang} />
+        <div className="p-acts">
+          <button className="btn btn-ghost btn-sm" onClick={() => {
+            const el = document.getElementById("sim");
+            el?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+            (document.getElementById("sim-flats") as HTMLInputElement | null)?.focus({ preventScroll: true });
+          }}>{ta(lang, "simGo")}</button>
+          <a className="btn btn-ghost btn-sm" target="_blank" rel="noopener noreferrer"
+            href={`https://t.me/share/url?url=${encodeURIComponent(typeof window === "undefined" ? "" : window.location.href)}&text=${encodeURIComponent(`${nameOf(district.properties.name, lang)} · Shahar`)}`}>
+            {ta(lang, "shareTg")}
+          </a>
+        </div>
         {district.properties.includes?.map(c => {
           const f = trendForecast(c.population);
           return f ? <p key={c.id} className="note">{translate(lang, "includesCity", { name: capitalize(nameOf(c.name, lang)), p: fmt(lang, f.latest) })}</p> : null;
@@ -406,7 +418,7 @@ export function DistrictPanel({ lang, region, district, siblings, shorts, pois, 
         </section>
         <DistrictPosition lang={lang} district={district} siblings={siblings} parent={region} stats={region.properties.id === CAPITAL ? stats : null} facData={facData} shorts={shorts} />
         <Passport lang={lang} id={district.properties.id} level="district" data={an.data} peers={peerIds} parentId={region.properties.id} score={an.scores.get(district.properties.id) ?? null} />
-        <NewHousing lang={lang} data={an.data} id={district.properties.id} regionId={region.properties.id} />
+        <NewHousing lang={lang} data={an.data} id={district.properties.id} regionId={region.properties.id} name={nameOf(district.properties.name, lang)} sim={sim} facData={facData} />
       </div>
     </>
   );

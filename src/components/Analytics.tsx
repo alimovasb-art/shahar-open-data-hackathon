@@ -8,7 +8,8 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Feature, Geometry } from "geojson";
-import { CAPITAL, type AreaProps, type Lang } from "@/lib/types";
+import { CAPITAL, type AreaProps, type FacilityData, type Lang, type PoiKind } from "@/lib/types";
+import { kwPerFlat, PLOT_KM, POWER_NORM, type Stove } from "@/lib/sim";
 import { nameOf } from "@/lib/i18n";
 import { fmt, pct, signedPct } from "@/lib/format";
 import { KIND_COLOR } from "@/lib/mapStyle";
@@ -690,33 +691,119 @@ export function Passport({ lang, id, level, data, peers, parentId, score, onMore
 
 /* ---------------------------------------------------------- new housing */
 
+export type SimProps = {
+  plot: [number, number] | null;
+  nearby: Record<PoiKind, number> | null;
+  picking: boolean;
+  onPick: () => void;
+  onClear: () => void;
+};
+
+const STOVES: readonly Stove[] = ["gas", "electric"];
+const LOCALE: Record<Lang, string> = { ru: "ru-RU", uz: "uz-Latn-UZ", en: "en-GB" };
+/** "2026-10" → "октябрь 2026 г." */
+const monthYear = (lang: Lang, s?: string) => {
+  const m = s?.match(/^(\d{4})-(\d{2})$/);
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, 15).toLocaleDateString(LOCALE[lang], { month: "long", year: "numeric" }) : s ?? "";
+};
+type Verdict = "ok" | "cond" | "no";
+const VERDICT: Record<Verdict, { title: AKey; color: string }> = {
+  ok: { title: "simOk", color: "var(--dome-300)" },
+  cond: { title: "simCond", color: "var(--ochre)" },
+  no: { title: "simNo", color: "var(--k-hospital)" },
+};
+
 /**
- * "Will the district cope with a new housing complex?": residents = flats × occupied share ×
- * household size (SIAT, region); children = residents × the district's own age shares.
+ * "Will the district cope with a new housing complex?"
+ *  residents = flats × occupied share × household size (SIAT, region);
+ *  children  = residents × the district's own age shares (6–17, 3–5);
+ *  preschool places = children 3–5 × the region's preschool coverage today;
+ *  an average school / preschool = pupils ÷ schools and children ÷ preschools in the region (SIAT);
+ *  a facility is needed when the new children fill at least half of an average one;
+ *  0 facilities → green, 1 → yellow, 2+ → red;
+ *  grid load = flats × the specific design load per flat (POWER_NORM, by stove type).
  * The occupied share is the reader's assumption and starts at 85%.
  */
-export function NewHousing({ lang, data, id, regionId }: { lang: Lang; data: Datasets; id: string; regionId: string }) {
+export function NewHousing({ lang, data, id, regionId, name, sim, facData = null }: {
+  lang: Lang; data: Datasets; id: string; regionId: string; name: string; sim?: SimProps; facData?: FacilityData | null;
+}) {
   const [flats, setFlats] = useState(500);
   const [occ, setOcc] = useState(85);
+  const [stove, setStove] = useState<Stove>("gas");
+  const [busy, setBusy] = useState(false);
+  const ref = useRef<HTMLElement>(null);
   const shares = useMemo(() => ageShares(data, id), [data, id]);
-  const hh = latest(data.ind?.values.householdSize?.[regionId]);
+  const v = data.ind?.values;
+  const hh = latest(v?.householdSize?.[regionId]);
   const me = useMemo(() => profile(data, id), [data, id]);
   const reg = useMemo(() => profile(data, regionId), [data, regionId]);
   if (!shares || !hh) return null;
-  const residents = Math.max(0, flats) * (occ / 100) * hh.value;
-  const kids = residents * shares.s6_17;
-  const pre = residents * shares.s3_5;
   const pps = me.pupilsPerSchool ?? reg.pupilsPerSchool;
   const cov = me.preschoolCoverage ?? reg.preschoolCoverage;
-  const round = (v: number) => (v >= 100 ? Math.round(v / 10) * 10 : Math.round(v));
+  const kgKids = latest(v?.preschoolKids?.[regionId]);
+  const kgN = latest(v?.preschools?.[regionId]);
+  const kgAvg = kgKids && kgN && kgN.value > 0 ? kgKids.value / kgN.value : null;
+
+  const perFlat = (occ / 100) * hh.value;
+  const residents = Math.max(0, flats) * perFlat;
+  const kids = residents * shares.s6_17;
+  const pre = residents * shares.s3_5;
+  const preNeed = cov ? pre * Math.min(1, cov.value) : null;
+  const schoolEq = pps && pps.value > 0 ? kids / pps.value : null;
+  const kgEq = preNeed != null && kgAvg ? preNeed / kgAvg : null;
+  const nSchools = schoolEq != null ? Math.round(schoolEq) : 0;
+  const nKg = kgEq != null ? Math.round(kgEq) : 0;
+  const objects = nSchools + nKg;
+  const verdict: Verdict | null = schoolEq == null && kgEq == null ? null : objects === 0 ? "ok" : objects === 1 ? "cond" : "no";
+  // the most flats that still need no new facility (each share stays under half of an average one)
+  const caps = [
+    pps && pps.value > 0 && shares.s6_17 > 0 ? (0.5 * pps.value) / (perFlat * shares.s6_17) : null,
+    kgAvg && cov && cov.value > 0 && shares.s3_5 > 0 ? (0.5 * kgAvg) / (perFlat * shares.s3_5 * Math.min(1, cov.value)) : null,
+  ].filter((x): x is number => x != null && isFinite(x));
+  const maxFlats = caps.length ? Math.floor((Math.min(...caps) - 1e-6) / 10) * 10 : null;
+  const kw = kwPerFlat(flats, stove);
+  const mw = kw != null ? (flats * kw) / 1000 : null;
+  const round = (x: number) => (x >= 100 ? Math.round(x / 10) * 10 : Math.round(x));
+  // places are rounded to tens: the estimate is not more precise than that
+  const places = (x: number) => Math.max(10, Math.round(x / 10) * 10);
+  const near = sim?.plot && sim.nearby ? sim.nearby : null;
+  const grow = near && near.school > 0 && pps ? kids / (near.school * pps.value) : null;
+  const city = regionId === CAPITAL ? facData?.city : null;
+
+  const pdf = async () => {
+    if (!ref.current || busy) return;
+    setBusy(true);
+    // a static copy at document width, off screen, so the panel does not move while the PDF is made
+    const wrap = document.createElement("div");
+    wrap.style.cssText = "position:fixed;left:-10000px;top:0;width:720px;background:#fff";
+    const copy = ref.current.cloneNode(true) as HTMLElement;
+    copy.classList.add("pdf-on");
+    copy.removeAttribute("id");
+    copy.querySelectorAll("[id]").forEach(e => e.removeAttribute("id"));
+    wrap.appendChild(copy);
+    document.body.appendChild(wrap);
+    try {
+      const { downloadPdf } = await import("./exportFiles");
+      const d = new Date().toISOString().slice(0, 10);
+      await downloadPdf(copy, `Shahar-${name.replace(/[\\/:*?"<>|]+/g, "").replace(/\s+/g, "-")}-${d}.pdf`, `${d}  ·  siat.stat.uz`);
+    } finally {
+      wrap.remove();
+      setBusy(false);
+    }
+  };
+
   return (
-    <section className="block sim">
+    <section className="block sim" id="sim" ref={ref}>
+      <div className="pdf-only">
+        <h2>{ta(lang, "simPdfTitle")}</h2>
+        <p className="muted">{ta(lang, "simPdfDate", { name, d: new Date().toLocaleDateString(LOCALE[lang]) })}</p>
+      </div>
       <h3>{ta(lang, "simTitle")}</h3>
       <p className="muted small">{ta(lang, "simLead")}</p>
       <div className="sim-in">
         <label>
           <span>{ta(lang, "simFlats")}</span>
-          <input type="number" inputMode="numeric" min={0} max={20000} step={50} value={flats}
+          <input id="sim-flats" type="number" inputMode="numeric" min={0} max={20000} step={50} value={flats}
             onChange={e => setFlats(Math.min(20000, Math.max(0, Number(e.target.value) || 0)))} />
         </label>
         <label>
@@ -724,7 +811,36 @@ export function NewHousing({ lang, data, id, regionId }: { lang: Lang; data: Dat
           <input type="range" min={50} max={100} step={5} value={occ} aria-valuetext={`${occ}%`} onChange={e => setOcc(Number(e.target.value))} />
         </label>
       </div>
+      <div className="sim-stove">
+        <span>{ta(lang, "simStove")}</span>
+        <div className="seg-sm" role="radiogroup" aria-label={ta(lang, "simStove")} onKeyDown={radioKeys(STOVES, stove, setStove)}>
+          {STOVES.map(k => <button key={k} role="radio" aria-checked={stove === k} tabIndex={stove === k ? 0 : -1} onClick={() => setStove(k)}>{ta(lang, k === "gas" ? "simGas" : "simElectric")}</button>)}
+        </div>
+      </div>
       <p className="meta0">{ta(lang, "simHh", { v: fmt(lang, hh.value, 1), y: hh.year })}</p>
+
+      {sim && (
+        <div className="sim-plot">
+          <div className="sim-plot-row">
+            <b>{ta(lang, "simPlot")}</b>
+            <div className="sim-plot-btns no-pdf">
+              {sim.plot && !sim.picking && <button className="btn btn-ghost btn-sm" onClick={sim.onClear}>{ta(lang, "simClear")}</button>}
+              <button className="btn btn-ghost btn-sm" aria-pressed={sim.picking} onClick={sim.onPick}>
+                {ta(lang, sim.picking ? "simPickCancel" : sim.plot ? "simMove" : "simPick")}
+              </button>
+            </div>
+          </div>
+          {sim.picking ? <p className="small" role="status">{ta(lang, "simPickHint")}</p>
+            : near ? (
+              <>
+                <p className="small">{ta(lang, "simNear", { r: fmt(lang, PLOT_KM, 1), s: near.school, k: near.kindergarten, c: near.clinic + near.hospital })}</p>
+                {grow != null ? <p className="small">{ta(lang, "simNearGrow", { g: pct(lang, grow) })}</p>
+                  : near.school === 0 && kids > 0 ? <p className="small">{ta(lang, "simNearNone", { r: fmt(lang, PLOT_KM, 1) })}</p> : null}
+              </>
+            ) : <p className="muted small">{ta(lang, "simNoPlot")}</p>}
+        </div>
+      )}
+
       <dl className="sim-out" aria-live="polite">
         <div><dt>{ta(lang, "simResidents")}</dt><dd>{fmt(lang, round(residents))}</dd></div>
         <div>
@@ -733,11 +849,45 @@ export function NewHousing({ lang, data, id, regionId }: { lang: Lang; data: Dat
         </div>
         <div>
           <dt>{nb(ta(lang, "simPre"))}</dt><dd>{fmt(lang, round(pre))}</dd>
-          {cov && <span className="pp-cmp">{ta(lang, "simPreSub", { n: fmt(lang, round(pre * Math.min(1, cov.value))), c: pct(lang, cov.value) })}</span>}
+          {cov && preNeed != null && <span className="pp-cmp">{ta(lang, "simPreSub", { n: fmt(lang, places(preNeed)), c: pct(lang, cov.value) })}</span>}
+          {kgEq != null && kgAvg && <span className="pp-cmp">{ta(lang, "simKgEq", { p: pct(lang, kgEq), n: fmt(lang, Math.round(kgAvg)) })}</span>}
         </div>
+        {mw != null && kw != null && (
+          <div>
+            <dt>{ta(lang, "simPower")}</dt><dd>{ta(lang, "simPowerVal", { v: fmt(lang, mw, mw < 10 ? 2 : 1) })}</dd>
+            <span className="pp-cmp">
+              {ta(lang, "simPowerSub", { kw: fmt(lang, kw, 2) })} <a href={POWER_NORM.url} target="_blank" rel="noopener noreferrer">{POWER_NORM.doc[lang]}</a>.
+              {" "}{ta(lang, flats > POWER_NORM.last ? "simPowerNoteBig" : "simPowerNote")}
+            </span>
+          </div>
+        )}
       </dl>
+
+      {verdict && (
+        <div className={`verdict v-${verdict}`} style={{ ["--v" as string]: VERDICT[verdict].color }} role="status">
+          <span className="v-dot" aria-hidden="true" />
+          <div>
+            <span className="v-k">{ta(lang, "simVerdict")}</span>
+            <b>{ta(lang, VERDICT[verdict].title)}</b>
+            <p>{verdict === "ok" ? ta(lang, "simOkSub")
+              : verdict === "cond" ? ta(lang, nSchools ? "simCondSchool" : "simCondKg", { n: fmt(lang, places(nSchools ? kids : preNeed ?? pre)) })
+              : ta(lang, "simNoSub", { s: nSchools, k: nKg })}</p>
+            {maxFlats != null && maxFlats > 0 && <p className="v-max">{ta(lang, "simMax", { n: fmt(lang, maxFlats) })}</p>}
+          </div>
+        </div>
+      )}
+      {city?.schoolPlaceShortage && city.kindergartenPlaceShortage && (
+        <p className="small">{ta(lang, "simCity", { d: monthYear(lang, city.schoolPlaceShortage.asOf), s: fmt(lang, city.schoolPlaceShortage.value), k: fmt(lang, city.kindergartenPlaceShortage.value) })}</p>
+      )}
+      <p className="muted small">{ta(lang, "simRule")}</p>
       <p className="muted small">{ta(lang, "simNote")}</p>
-      <SiatLinks data={data} keys={["householdSize", "age3_5", "age6_7", "age8_15", "age16_17", "pop"]} lang={lang} />
+      <SiatLinks data={data} keys={["householdSize", "age3_5", "age6_7", "age8_15", "age16_17", "pop", "pupils", "schools", "preschools", "preschoolKids", "preschoolCoverage"]} lang={lang} />
+      <div className="no-pdf">
+        <button className="dl-btn" onClick={pdf} disabled={busy} aria-busy={busy}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14" /></svg>
+          {ta(lang, busy ? "simPdfBusy" : "simPdf")}
+        </button>
+      </div>
     </section>
   );
 }

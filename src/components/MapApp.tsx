@@ -18,6 +18,7 @@ import { fmt, signedPct, trendForecast } from "@/lib/format";
 import { classOf, METRIC_SPEC, type Metric } from "@/lib/metrics";
 import type { AreaFC, AreaProps, DataIndex, FacilityData, Lang, ModelsManifest, PoiFC, PoiKind, Selection, TashkentStats } from "@/lib/types";
 import { CAPITAL, POI_KINDS } from "@/lib/types";
+import { circle, km, PLOT_KM } from "@/lib/sim";
 
 type Area = Feature<Geometry, AreaProps>;
 const UZ_BBOX: [number, number, number, number] = [55.9, 37.1, 73.2, 45.6];
@@ -99,6 +100,10 @@ export default function MapApp() {
   const [data, setData] = useState<Datasets>({ ind: null, env: null, acc: null, bench: null });
   const [weights, setWeightsState] = useState<Weights>(readWeights);
   const [countryMetric, setCountryMetric] = useState<Metric>("growth");
+  // the housing plot the simulator measures from; it belongs to one district
+  const [plot, setPlot] = useState<{ at: [number, number]; districtId: string } | null>(null);
+  // picking belongs to the district it started in, so leaving the district ends it
+  const [pickingFor, setPickingFor] = useState<string | null>(null);
   const setWeights = useCallback((w: Weights) => { setWeightsState(w); localStorage.setItem("sp-weights", JSON.stringify(w)); }, []);
   const onIndex = useCallback((focus?: string) => setDash({ kind: "country", tab: "index", focus: focus ?? null }), []);
   const closeDash = useCallback(() => setDash(null), []);
@@ -172,6 +177,27 @@ export default function MapApp() {
   const districtArea = region?.features.find(f => f.properties.id === sel.districtId) ?? null;
   const poi = pois?.features.find(f => f.properties.id === sel.poiId) ?? null;
   const districtPois = useMemo(() => (pois && sel.districtId ? pois.features.filter(f => f.properties.districtId === sel.districtId) : []), [pois, sel.districtId]);
+
+  /* ---------- housing plot ---------- */
+  const plotHere = plot && plot.districtId === sel.districtId && !sel.poiId ? plot : null;
+  const plotMap = useMemo(() => (plotHere ? { at: plotHere.at, ring: circle(plotHere.at, PLOT_KM) } : null), [plotHere]);
+  // facilities on the map within PLOT_KM of the plot, any district of the region
+  const nearby = useMemo(() => {
+    if (!plotHere || !pois) return null;
+    const n = Object.fromEntries(POI_KINDS.map(k => [k, 0])) as Record<PoiKind, number>;
+    for (const f of pois.features) {
+      const c = f.geometry.coordinates as [number, number];
+      if (km(plotHere.at, c) <= PLOT_KM) n[f.properties.kind]++;
+    }
+    return n;
+  }, [plotHere, pois]);
+  const picking = pickingFor !== null && pickingFor === sel.districtId && !sel.poiId;
+  useEffect(() => {
+    if (!picking) return;
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape") setPickingFor(null); };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [picking]);
 
   const isCapital = sel.regionId === CAPITAL;
   // what the district colours mean: a choice in Tashkent, where official school and kindergarten figures exist
@@ -310,7 +336,8 @@ export default function MapApp() {
   } else if (regionArea && districtArea) {
     panel = <DistrictPanel lang={lang} region={regionArea} district={districtArea} siblings={region?.features ?? []} shorts={isCapital ? shorts : undefined} pois={districtPois} kinds={kinds} onToggleKind={toggleKind} stats={stats} facData={facData}
       coverage={dataIndex?.regions.find(r => r.id === sel.regionId) ?? null}
-      onPoi={id => go({ ...sel, poiId: id })} onBack={() => go({ regionId: sel.regionId, districtId: null, poiId: null })} an={anRegion} />;
+      onPoi={id => go({ ...sel, poiId: id })} onBack={() => go({ regionId: sel.regionId, districtId: null, poiId: null })} an={anRegion}
+      sim={{ plot: plotHere?.at ?? null, nearby, picking, onPick: () => setPickingFor(picking ? null : sel.districtId), onClear: () => { setPlot(null); setPickingFor(null); } }} />;
   }
 
   return (
@@ -327,7 +354,12 @@ export default function MapApp() {
         onMap={m => { mapRef.current = m; if (process.env.NODE_ENV !== "production") (window as unknown as { __map?: MLMap | null }).__map = m; }}
         poiTitle={poiTitle}
         areaSub={areaSub}
+        picking={picking && level === "district"}
+        plot={plotMap}
+        onPlot={at => { if (sel.districtId) setPlot({ at, districtId: sel.districtId }); setPickingFor(null); }}
       />
+
+      {picking && level === "district" && <div className="pick-hint" role="status">{ta(lang, "simPickHint")}</div>}
 
       {/* top bar */}
       <div className="topbar">
