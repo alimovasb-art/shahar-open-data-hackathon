@@ -69,9 +69,12 @@ type Props = {
   onBuilding?: (b: { id: string | number | null; at: [number, number]; h: number | null }) => void;
   /** while the 3D layers are apart the map only turns */
   frozen?: boolean;
+  /** a file the reader uploaded in the census tab (points, lines, polygons in WGS 84) */
+  user?: FeatureCollection | null;
 };
 
 const EMPTY: FeatureCollection = { type: "FeatureCollection", features: [] };
+const USER_COLOR = "#6B3FA0";
 const MODEL_ZOOM = 14.6;
 const BASEMAP_TEXT_LAYERS = ["place", "poi", "transportation_name", "water_name", "waterway", "aerodrome_label"];
 
@@ -120,7 +123,7 @@ export default function MapView(p: Props) {
         }
         const firstSymbol = map.getStyle().layers.find(l => l.type === "symbol")?.id;
         const src = (id: string) => map!.addSource(id, { type: "geojson", data: EMPTY, promoteId: "id" });
-        ["regions", "region-labels", "districts", "district-labels", "mask", "pois", "poi-sel", "footprints", "selected-area", "plot"].forEach(src);
+        ["regions", "region-labels", "districts", "district-labels", "mask", "pois", "poi-sel", "footprints", "selected-area", "plot", "user"].forEach(src);
 
         // regions (country level)
         map.addLayer({ id: "regions-fill", type: "fill", source: "regions", paint: {
@@ -169,6 +172,10 @@ export default function MapView(p: Props) {
           "circle-radius": 7, "circle-color": "#B5562F", "circle-stroke-color": "#FFFFFF", "circle-stroke-width": 2.5, "circle-pitch-alignment": "map",
         } });
 
+        // the reader's own file, in a colour no other layer uses
+        map.addLayer({ id: "user-fill", type: "fill", source: "user", filter: ["==", ["geometry-type"], "Polygon"], paint: { "fill-color": USER_COLOR, "fill-opacity": 0.22 } }, firstSymbol);
+        map.addLayer({ id: "user-line", type: "line", source: "user", filter: ["!=", ["geometry-type"], "Point"], paint: { "line-color": USER_COLOR, "line-width": 2 } }, firstSymbol);
+
         // ring on the ground under the selected place
         map.addLayer({ id: "poi-sel", type: "circle", source: "poi-sel", paint: {
           "circle-pitch-alignment": "map",
@@ -184,6 +191,10 @@ export default function MapView(p: Props) {
           "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 1.6, 11, 2.6, 13, 4.2],
           "circle-color": ["match", ["get", "kind"], "school", KIND_COLOR.school, "kindergarten", KIND_COLOR.kindergarten, "clinic", KIND_COLOR.clinic, "hospital", KIND_COLOR.hospital, "#888"],
           "circle-stroke-color": "#FFFFFF", "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 9, 0.4, 13, 1.2],
+        } });
+        // the reader's points above the facility dots, larger, so they stand out
+        map.addLayer({ id: "user-dot", type: "circle", source: "user", filter: ["==", ["geometry-type"], "Point"], paint: {
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 4.5, 13, 7, 16, 9], "circle-color": USER_COLOR, "circle-stroke-color": "#FFFFFF", "circle-stroke-width": 2.5,
         } });
 
         // facility markers
@@ -424,6 +435,13 @@ export default function MapView(p: Props) {
     if (!ready || !map || !map.getSource("tk")) return;
     tkSet(map, "tk-catch", p.walkCatch ?? null);
   }, [ready, p.walkCatch]);
+
+  /* ---------- the reader's own file ---------- */
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map) return;
+    (map.getSource("user") as GeoJSONSource | undefined)?.setData(p.user ?? EMPTY);
+  }, [ready, p.user]);
 
   /* ---------- housing plot ---------- */
   useEffect(() => {

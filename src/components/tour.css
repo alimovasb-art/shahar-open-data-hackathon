@@ -1,0 +1,42 @@
+/* The guided tour (Tour.tsx) and its button in the top bar. */
+
+.chip-tour { flex: none; margin-left: auto; font-weight: 600; color: var(--paper); background: var(--lapis); border-color: var(--lapis); box-shadow: var(--shadow); }
+.chip-tour svg { width: 14px; height: 14px; fill: currentColor; }
+.chip-tour:hover { background: #2a4d86; }
+.chip-tour[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+.chip-tour + .lang { margin-left: 0; }
+
+.tour {
+  position: fixed; z-index: 45; right: 76px; bottom: 24px; width: min(380px, calc(100vw - 32px));
+  padding: 14px 16px 16px; border-radius: var(--r-lg); background: var(--paper); color: var(--ink);
+  box-shadow: var(--shadow-lg), 0 0 0 1px var(--line); animation: tour-in .25s var(--ease);
+}
+.tour-top { display: flex; align-items: center; justify-content: space-between; }
+.tour-n { font-size: 12px; font-weight: 600; letter-spacing: .04em; color: var(--dome-700); font-variant-numeric: tabular-nums; }
+.tour-x { display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 8px; background: none; color: var(--ink-2); cursor: pointer; }
+.tour-x:hover { background: var(--ganch); }
+.tour-x svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.tour-bar { height: 3px; margin: 6px 0 10px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.tour-bar i { display: block; height: 100%; background: var(--dome); transition: width .3s var(--ease); }
+.tour h2 { margin: 0; font-size: 17px; line-height: 1.25; }
+.tour p { margin: 6px 0 0; font-size: 13.5px; line-height: 1.5; color: var(--ink-2); }
+.tour-btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.tour-btns button { min-height: 36px; padding: 6px 16px; border-radius: 999px; font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.tour-back { border: 1px solid var(--line-2); background: var(--paper); color: var(--ink); }
+.tour-back:disabled { opacity: .4; cursor: default; }
+.tour-next { border: 0; background: var(--dome-700); color: #fff; }
+.tour-next:hover { background: var(--dome); }
+.tour button:focus-visible { outline: 2px solid var(--dome-300); outline-offset: 2px; }
+
+/* what the current step talks about */
+.tour-hl { outline: 3px solid var(--ochre) !important; outline-offset: 3px; border-radius: 10px; animation: tour-pulse 1.6s var(--ease) infinite; }
+@keyframes tour-pulse { 50% { outline-color: rgba(200, 134, 42, .35); } }
+@keyframes tour-in { from { opacity: 0; transform: translateY(8px); } }
+
+@media (max-width: 760px) {
+  .tour { right: 16px; bottom: 16px; }
+  .chip-tour { padding: 0 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tour, .tour-hl { animation: none; }
+}

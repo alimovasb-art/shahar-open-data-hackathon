@@ -20,6 +20,12 @@ import type { AreaFC, AreaProps, DataIndex, FacilityData, Lang, ModelsManifest, 
 import { CAPITAL, POI_KINDS } from "@/lib/types";
 import { circle, contains, km, PLOT_KM } from "@/lib/sim";
 import { WalkBuildingCard, WalkCard, walkFigures, WalkLegend, type WalkBuilding } from "./Walk";
+import CensusTab from "./Census";
+import Tour, { type TourStep } from "./Tour";
+import { tourText } from "@/lib/i18nTour";
+import { parseGeoText, type Upload } from "@/lib/upload";
+import { loadCensus } from "@/lib/tk/census";
+import { tc } from "@/lib/i18nCensus";
 import { ACCESS_PROP, loadTk, TK, TK_GEO, type TkMeta, type WalkMode } from "@/lib/tk/data";
 import { catchmentOf, routesFrom } from "@/lib/tk/walk";
 import { TK_IDS } from "@/lib/tk/city3d";
@@ -121,6 +127,14 @@ export default function MapApp() {
   const [walkCatch, setWalkCatch] = useState<{ key: string; fc: GeoJSON.FeatureCollection | null } | null>(null);
   const [x3d, setX3d] = useState<"off" | "busy" | "on">("off");
   const [mapZoom, setMapZoom] = useState(5);
+  // a file the reader uploaded in the census tab; shown on the map on request, the camera fits it once
+  const [upload, setUpload] = useState<Upload | null>(null);
+  const [userOnMap, setUserOnMap] = useState(false);
+  const [userFit, setUserFit] = useState(0);
+  const [touring, setTouring] = useState(false);
+  const [tourPlay, setTourPlay] = useState(0);
+  const [tourSearch, setTourSearch] = useState<string | null>(null);
+  const [tourX3dAsk, setTourX3dAsk] = useState(0);
   const setWeights = useCallback((w: Weights) => { setWeightsState(w); localStorage.setItem("sp-weights", JSON.stringify(w)); }, []);
   const onIndex = useCallback((focus?: string) => setDash({ kind: "country", tab: "index", focus: focus ?? null }), []);
   const closeDash = useCallback(() => setDash(null), []);
@@ -163,6 +177,7 @@ export default function MapApp() {
     setX3d("off");
     setSel(next);
     setCameraKey(k => k + 1);
+    setUserFit(0);
     setPanelOpen(true);
     const h = new URLSearchParams();
     if (next.regionId) h.set("r", next.regionId);
@@ -273,11 +288,12 @@ export default function MapApp() {
 
   const camera = useMemo(() => {
     const key = `${cameraKey}|${sel.regionId}|${sel.districtId}|${sel.poiId}|${!!region}|${!!pois}|${!!country}`;
+    if (userFit && upload) return { bbox: upload.bbox, key: `user-${userFit}` };
     if (poi) return { center: poi.geometry.coordinates as [number, number], zoom: 17.3, key };
     if (districtArea) return { bbox: districtArea.properties.bbox, key };
     if (regionArea) return { bbox: regionArea.properties.bbox, key };
     return { bbox: UZ_BBOX, key };
-  }, [cameraKey, sel.regionId, sel.districtId, sel.poiId, region, pois, country, poi, districtArea, regionArea]);
+  }, [cameraKey, sel.regionId, sel.districtId, sel.poiId, region, pois, country, poi, districtArea, regionArea, userFit, upload]);
 
   const padding = useMemo(() => (narrow
     ? { left: 20, right: 20, top: 120, bottom: panelOpen ? Math.round(window.innerHeight * 0.45) : 40 }
@@ -389,6 +405,92 @@ export default function MapApp() {
     setTilt(true); setWalkOn(true);
     loadTk();
   }, [isCapital, toggleWalk, go]);
+  // the analytics button: the Tashkent sheet, open on the census tab
+  const openCensus = useCallback(() => {
+    if (!isCapital) go({ regionId: CAPITAL, districtId: null, poiId: null });
+    setDash({ kind: "city", tab: "census", focus: null });
+  }, [isCapital, go]);
+  const census = (
+    <CensusTab lang={lang} upload={upload} autoplay={tourPlay}
+      setUpload={u => { setUpload(u); if (!u) setUserOnMap(false); }}
+      onOpen={id => { setDash(null); go({ regionId: CAPITAL, districtId: id, poiId: null }); }}
+      onShowUpload={() => { setDash(null); setUserOnMap(true); setUserFit(n => n + 1); }} />
+  );
+  /* ---------- the guided tour: each step sets the app to what it describes ---------- */
+  // the 3D layers wait for the walking view and its data; the step asks, the effect below starts them when ready
+  const tourX3d = useRef(false);
+  useEffect(() => {
+    if (!tourX3d.current || !walkOn || !tkMeta || x3d !== "off") return;
+    tourX3d.current = false;
+    onX3d();
+  }, [tourX3dAsk, walkOn, tkMeta, x3d, onX3d]);
+  const tourUpload = useRef<Upload | null>(null);
+  const endTour = useCallback(() => {
+    setTouring(false);
+    setTourSearch(null);
+    tourX3d.current = false;
+    // the sample file belongs to the tour, not to the reader
+    if (tourUpload.current) { setUpload(u => (u === tourUpload.current ? null : u)); setUserOnMap(false); tourUpload.current = null; }
+  }, []);
+  const tourSteps: TourStep[] = (() => {
+    const YUNUSOBOD = "1726266", HOME: [number, number] = [69.2846, 41.3641];
+    const map = () => mapRef.current;
+    const later = (ms: number, f: () => void) => { const id = window.setTimeout(f, ms); return () => window.clearTimeout(id); };
+    const flat = () => { if (x3d !== "off") { if (map()) resetExplode(map()!); setX3d("off"); } };
+    const calm = () => { flat(); setTourSearch(null); setPlot(null); setPickingFor(null); setWalkB(null); setWalkOn(false); };
+    const country = () => { setDash(null); calm(); if (sel.regionId) go({ regionId: null, districtId: null, poiId: null }); };
+    const city = () => { setDash(null); calm(); if (sel.regionId !== CAPITAL || sel.districtId) go({ regionId: CAPITAL, districtId: null, poiId: null }); };
+    const district = () => { if (sel.districtId !== YUNUSOBOD || sel.poiId) go({ regionId: CAPITAL, districtId: YUNUSOBOD, poiId: null }); };
+    const walking = () => { setDash(null); setTourSearch(null); setPlot(null); setPickingFor(null); district(); setTilt(true); setWalkOn(true); loadTk(); };
+    const fly = (to: { center: [number, number]; zoom: number; pitch: number; bearing: number }, ms = 1800) =>
+      map()?.flyTo({ ...to, duration: ms, essential: true });
+    const sheet = () => { calm(); if (sel.regionId !== CAPITAL || sel.districtId) go({ regionId: CAPITAL, districtId: null, poiId: null }); setDash({ kind: "city", tab: "census", focus: null }); };
+    return [
+      { id: "country", run: () => { country(); loadCensus(); }, target: ".panel" },
+      { id: "countryDash", run: () => { country(); setDash({ kind: "country", tab: "overview", focus: null }); }, target: ".dash .tabs" },
+      { id: "index", run: () => { country(); setDash({ kind: "country", tab: "index", focus: null }); }, target: "#tab-panel" },
+      // the 3D data loads in the background while the reader looks at the city
+      { id: "city", run: () => { city(); return later(1500, () => { loadTk(); }); }, target: ".panel" },
+      { id: "search", run: () => { city(); loadAllRegions(); setTourSearch(tourText(lang).ui.query); }, target: ".topbar .search" },
+      { id: "district", run: () => {
+        setDash(null); calm(); district();
+        return later(sel.districtId === YUNUSOBOD ? 0 : 1300, () => fly({ center: [69.2771, 41.3678], zoom: 16.3, pitch: 60, bearing: -30 }));
+      }, target: ".topbar .chips" },
+      { id: "sim", run: () => {
+        setDash(null); calm(); district(); setPlot({ at: HOME, districtId: YUNUSOBOD });
+        return later(sel.districtId === YUNUSOBOD ? 0 : 1300, () => fly({ center: HOME, zoom: 13.3, pitch: 35, bearing: 0 }, 1400));
+      }, target: "#sim" },
+      { id: "walk", run: () => {
+        flat(); setWalkB(null); walking();
+        // after the walking view has set its own tilt
+        return later(sel.districtId === YUNUSOBOD ? 500 : 1300, () => fly({ center: [69.2846, 41.3560], zoom: 14.7, pitch: 58, bearing: -18 }, 2000));
+      }, target: ".wk-legend, .panel .wk-card" },
+      { id: "routes", run: () => {
+        flat(); walking();
+        onBuilding({ id: null, at: HOME, h: null });
+        return later(sel.districtId === YUNUSOBOD ? 0 : 1300, () => fly({ center: HOME, zoom: 15.6, pitch: 55, bearing: -10 }, 1600));
+      }, target: ".wk-bcard" },
+      { id: "layers", run: () => {
+        walking();
+        if (!walkB) onBuilding({ id: null, at: HOME, h: null });
+        tourX3d.current = true; setTourX3dAsk(n => n + 1);
+        return () => { tourX3d.current = false; };
+      }, target: ".wk-x3d" },
+      { id: "census", run: () => { sheet(); setTourPlay(n => n + 1); }, target: "#cz-model, .topbar .chip-an" },
+      { id: "upload", run: () => {
+        sheet();
+        if (upload) return;
+        let live = true;
+        fetch("/samples/example-sites.geojson").then(r => r.text()).then(text => {
+          if (!live) return;
+          const u = parseGeoText(text, "example-sites.geojson");
+          tourUpload.current = u; setUpload(u);
+        }).catch(() => {});
+        return () => { live = false; };
+      }, target: ".cz-up, .cz-head .cz-btn.is-dark" },
+      { id: "export", run: sheet, target: ".dash .dl, .topbar .lang" },
+    ];
+  })();
   const walkCard = isCapital && tkMeta && (level === "region" ? walkCity : walkHere)
     ? <WalkCard lang={lang} fig={(level === "region" ? walkCity : walkHere)!} city={level === "region" ? null : walkCity} mode={walkMode} on={walkOn}
         onToggle={toggleWalk} onMode={m => { setWalkMode(m); if (!walkOn) toggleWalk(); }} />
@@ -490,6 +592,7 @@ export default function MapApp() {
         onHover={setHover}
         onMap={m => { mapRef.current = m; m?.on("zoomend", () => setMapZoom(m.getZoom())); if (process.env.NODE_ENV !== "production") (window as unknown as { __map?: MLMap | null }).__map = m; }}
         walk={walkProp} walkSel={walkOn ? walkB : null} walkCatch={walkCatchFc} onBuilding={onBuilding} frozen={x3d !== "off"}
+        user={userOnMap ? upload?.fc ?? null : null}
         poiTitle={poiTitle}
         areaSub={areaSub}
         picking={picking && level === "district"}
@@ -503,6 +606,12 @@ export default function MapApp() {
       />
 
       {picking && level === "district" && <div className="pick-hint" role="status">{ta(lang, "simPickHint")}</div>}
+      {userOnMap && upload && !picking && (
+        <div className="user-pill" role="status">
+          <i aria-hidden="true" />{tc(lang, "map.user", { name: upload.name || "—", n: tc(lang, "up.n", { n: fmt(lang, upload.n) }) })}
+          <button onClick={() => setUserOnMap(false)}>{tc(lang, "up.remove")}</button>
+        </div>
+      )}
       {walkOn && tkMeta && !(narrow && walkB && x3d === "off") && (
         <WalkLegend lang={lang} mode={walkMode} onMode={setWalkMode} zoomedIn={mapZoom >= 12.4} x3d={x3d} onX3d={onX3d} catchment={!!walkCatchFc} />
       )}
@@ -514,12 +623,16 @@ export default function MapApp() {
           <Image src="/brand/logo-mark.svg" alt="" width={32} height={32} priority />
           <div className="brand-txt"><span className="brand-name">Shahar Pulse</span><span className="brand-sub">{t("appSub")}</span></div>
         </div>
-        <SearchBox lang={lang} items={searchItems} onFocus={loadAllRegions}
+        <SearchBox lang={lang} items={searchItems} onFocus={loadAllRegions} demo={tourSearch}
           onPick={i => go({ regionId: i.regionId, districtId: i.districtId ?? null, poiId: i.poiId ?? null })} />
         <div className="chips" role="group" aria-label={t("catAria")}>
           <button className="chip chip-3d" aria-pressed={walkOn} onClick={open3d} title={tw(lang, "wk3dAria")} aria-label={tw(lang, "wk3dAria")}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z" /><path d="M4 7.5l8 4.5 8-4.5M12 12v9" /></svg>
             {tw(lang, "wk3d")}
+          </button>
+          <button className="chip chip-3d chip-an" aria-pressed={dash?.kind === "city" && dash.tab === "census"} onClick={openCensus} title={tc(lang, "chip.aria")} aria-label={tc(lang, "chip.aria")}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M7 16v-5M12 16V6M17 16v-8" /></svg>
+            {tc(lang, "chip")}
           </button>
           {(level === "district" || (level === "region" && isCapital)) && POI_KINDS.map(k => (
               <button key={k} className="chip" aria-pressed={kinds.has(k)} onClick={() => toggleKind(k)}>
@@ -527,6 +640,10 @@ export default function MapApp() {
               </button>
           ))}
         </div>
+        <button className="chip chip-tour" aria-pressed={touring} onClick={() => (touring ? endTour() : setTouring(true))} title={tourText(lang).ui.startAria} aria-label={tourText(lang).ui.startAria}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10-6.5z" /></svg>
+          {tourText(lang).ui.start}
+        </button>
         <div className="lang" role="group" aria-label={t("langAria")}>
           {(["ru", "uz", "en"] as Lang[]).map(l => (
             <button key={l} lang={l === "uz" ? "uz-Latn" : l} aria-pressed={lang === l} onClick={() => setLang(l)}>{l.toUpperCase()}</button>
@@ -577,7 +694,7 @@ export default function MapApp() {
         <CityDashboard lang={lang} region={regionArea} districts={region.features} stats={stats} facData={facData} shorts={shorts}
           data={dataAll} scores={districtScores} weights={weights} onWeights={setWeights}
           tab={dash.tab} onTab={tab => setDash(d => (d ? { ...d, tab } : d))} focus={dash.focus} onFocus={focus => setDash(d => (d ? { ...d, focus } : d))}
-          onClose={closeDash} onPick={id => { setDash(null); go({ regionId: CAPITAL, districtId: id, poiId: null }); }} />
+          onClose={closeDash} onPick={id => { setDash(null); go({ regionId: CAPITAL, districtId: id, poiId: null }); }} census={census} />
       )}
       {dash?.kind === "country" && country && (
         <CountryDashboard lang={lang} regions={country.features} total={countryTotal} index={dataIndex}
@@ -585,6 +702,8 @@ export default function MapApp() {
           tab={dash.tab} onTab={tab => setDash(d => (d ? { ...d, tab } : d))} focus={dash.focus} onFocus={focus => setDash(d => (d ? { ...d, focus } : d))}
           onClose={closeDash} onPick={id => { setDash(null); go({ regionId: id, districtId: null, poiId: null }); }} />
       )}
+
+      {touring && <Tour lang={lang} steps={tourSteps} onClose={endTour} />}
 
       {hover && (
         <div className="tip" style={{ left: hover.x, top: hover.y }} role="presentation">

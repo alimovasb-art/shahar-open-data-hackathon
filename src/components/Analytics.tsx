@@ -361,12 +361,14 @@ function IndexTab({ lang, areas, scores, weights, onWeights, available, focus, o
 
 /* ------------------------------------------------------------- the tabs */
 
-export type DashTab = "overview" | "index" | "people" | "education" | "health" | "living" | "climate" | "world";
+export type DashTab = "overview" | "census" | "index" | "people" | "education" | "health" | "living" | "climate" | "world";
 
 /** The analytics tabs: across the regions of the country, or across the districts of Tashkent ("city"). */
-export function CountryTabs({ lang, regions, data, scores, weights, onWeights, tab, onTab, focus, onFocus, onPick, overview, scope = "country", title = "", sub = "" }: {
+export function CountryTabs({ lang, regions, data, scores, weights, onWeights, tab, onTab, focus, onFocus, onPick, overview, census, scope = "country", title = "", sub = "" }: {
   lang: Lang; regions: Area[]; data: Datasets; scores: Map<string, Score>; weights: Weights; onWeights: (w: Weights) => void;
   tab: DashTab; onTab: (t: DashTab) => void; focus: string | null; onFocus: (id: string) => void; onPick: (id: string) => void; overview: React.ReactNode;
+  /** Tashkent only: the census tab, a page of its own after the overview */
+  census?: React.ReactNode;
   scope?: "country" | "city";
   /** the sheet's title and subtitle, repeated on the first page of the PDF */
   title?: string; sub?: string;
@@ -384,6 +386,7 @@ export function CountryTabs({ lang, regions, data, scores, weights, onWeights, t
     .filter(c => ids.filter(id => c.get(profiles.get(id)!) != null).length >= 3).map(c => c.key)), [ids, profiles, city]);
 
   const tabs: DashTab[] = ["overview"];
+  if (census) tabs.push("census");
   if (data.ind) tabs.push("index", "people", "education");
   if (data.ind && !city) tabs.push("health");
   if (data.ind) tabs.push("living");
@@ -487,6 +490,8 @@ export function CountryTabs({ lang, regions, data, scores, weights, onWeights, t
     );
   } else if (k === "world" && data.bench) {
     return <World lang={lang} data={data} />;
+  } else if (k === "census" && census) {
+    return census;
   }
   return overview;
   };
@@ -551,7 +556,7 @@ export function CountryTabs({ lang, regions, data, scores, weights, onWeights, t
             <p className="rep-meta">{t("repDate", { d: new Date().toLocaleDateString(lang === "en" ? "en-GB" : lang === "uz" ? "uz-Latn-UZ" : "ru-RU") })}</p>
             <p className="rep-meta">{t("repSrc")}</p>
           </header>
-          {tabs.map((k, i) => (
+          {tabs.filter(k => k !== "census").map((k, i) => (
             <Fragment key={k}>
               <h2 className="rep-h" data-first={i === 0 ? "1" : undefined}>{t(`tab_${k}` as AKey)}</h2>
               <div className="rep-tab">{bodyFor(k)}</div>
