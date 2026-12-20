@@ -231,10 +231,10 @@ export function Shortage({ lang, data, heading = true }: { lang: Lang; data: Fac
 }
 
 /** Tashkent city: official school and kindergarten figures, and a switch for what the district colours show. */
-export function CityPanel({ lang, region, districts, stats, facData = null, metric, onMetric, poiCounts, shorts, onPick, onBack, onDashboard, an, regionScore, regionIds }: {
+export function CityPanel({ lang, region, districts, stats, facData = null, metric, onMetric, poiCounts, shorts, onPick, onBack, onDashboard, an, regionScore, regionIds, walk }: {
   lang: Lang; region: Area; districts: Area[]; stats: TashkentStats | null; facData?: FacilityData | null; metric: Metric; onMetric: (m: Metric) => void;
   poiCounts: Record<PoiKind, number>; shorts?: Record<string, Names | undefined>; onPick: (id: string) => void; onBack: () => void; onDashboard: () => void;
-  an: AnalyticsProps; regionScore: Score | null; regionIds: string[];
+  an: AnalyticsProps; regionScore: Score | null; regionIds: string[]; walk?: React.ReactNode;
 }) {
   const scoreOf = useMemo(() => scoreFn(an.scores), [an.scores]);
   const options: Metric[] = an.scores.size > 0 ? ["growth", "schools", "kinder", "urgency"] : ["growth", "schools", "kinder"];
@@ -250,6 +250,7 @@ export function CityPanel({ lang, region, districts, stats, facData = null, metr
       <div className="p-body">
         <DashOpen lang={lang} kind="city" onClick={onDashboard} />
         <Kpis area={region} lang={lang} />
+        {walk}
         {stats && (
           <section className="block">
             <h3>{translate(lang, "cityFacts")}</h3>
@@ -344,9 +345,10 @@ function Pin({ kind }: { kind: PoiKind }) {
   return <span className="pin" aria-hidden="true" dangerouslySetInnerHTML={{ __html: markerSvg(kind) }} />;
 }
 
-export function DistrictPanel({ lang, region, district, siblings, shorts, pois, kinds, onToggleKind, stats, facData = null, coverage, onPoi, onBack, an, sim }: {
+export function DistrictPanel({ lang, region, district, siblings, shorts, pois, kinds, onToggleKind, stats, facData = null, coverage, onPoi, onBack, an, sim, walk }: {
   lang: Lang; region: Area; district: Area; siblings: Area[]; shorts?: Record<string, Names | undefined>; pois: Poi[]; kinds: Set<PoiKind>; onToggleKind: (k: PoiKind) => void; facData?: FacilityData | null;
   stats: TashkentStats | null; coverage: DataIndex["regions"][number] | null; onPoi: (id: string) => void; onBack: () => void; an: AnalyticsProps; sim?: SimProps;
+  walk?: React.ReactNode;
 }) {
   const peerIds = useMemo(() => siblings.map(a => a.properties.id), [siblings]);
   const [listKind, setListKind] = useState<PoiKind | null>(null);
@@ -376,6 +378,7 @@ export function DistrictPanel({ lang, region, district, siblings, shorts, pois, 
           const f = trendForecast(c.population);
           return f ? <p key={c.id} className="note">{translate(lang, "includesCity", { name: capitalize(nameOf(c.name, lang)), p: fmt(lang, f.latest) })}</p> : null;
         })}
+        {walk}
         <section className="block">
           <h3>{translate(lang, "infraTitle")}</h3>
           <div className="kinds">
