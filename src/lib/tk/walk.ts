@@ -14,7 +14,11 @@ const SNAP_SITE = 150; // a facility farther than this from any street is left o
 let graphPromise: Promise<Graph> | null = null;
 export function loadGraph(): Promise<Graph> {
   graphPromise ||= (async () => {
-    const bin = async <T,>(f: string, make: (b: ArrayBuffer) => T) => make(await (await fetch(TK + f)).arrayBuffer());
+    const bin = async <T,>(f: string, make: (b: ArrayBuffer) => T) => {
+      const r = await fetch(TK + f);
+      if (!r.ok) throw new Error(f + " " + r.status);
+      return make(await r.arrayBuffer());
+    };
     const [ll, off, nbr, w] = await Promise.all([
       bin("graph_nodes.bin", b => new Int32Array(b)), bin("graph_off.bin", b => new Uint32Array(b)),
       bin("graph_nbr.bin", b => new Uint32Array(b)), bin("graph_w.bin", b => new Uint16Array(b)),
