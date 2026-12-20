@@ -50,6 +50,11 @@ type Props = {
   onMap: (m: MLMap | null) => void;
   poiTitle: (id: string) => { title: string; sub: string } | null;
   areaSub: (kind: "region" | "district", id: string) => string;
+  /** while true, a click on the map places the housing plot instead of selecting */
+  picking?: boolean;
+  /** the plot and the circle around it */
+  plot?: { at: [number, number]; ring: Polygon } | null;
+  onPlot?: (at: [number, number]) => void;
 };
 
 const EMPTY: FeatureCollection = { type: "FeatureCollection", features: [] };
@@ -101,7 +106,7 @@ export default function MapView(p: Props) {
         }
         const firstSymbol = map.getStyle().layers.find(l => l.type === "symbol")?.id;
         const src = (id: string) => map!.addSource(id, { type: "geojson", data: EMPTY, promoteId: "id" });
-        ["regions", "region-labels", "districts", "district-labels", "mask", "pois", "poi-sel", "footprints", "selected-area"].forEach(src);
+        ["regions", "region-labels", "districts", "district-labels", "mask", "pois", "poi-sel", "footprints", "selected-area", "plot"].forEach(src);
 
         // regions (country level)
         map.addLayer({ id: "regions-fill", type: "fill", source: "regions", paint: {
@@ -142,6 +147,13 @@ export default function MapView(p: Props) {
         }, paint: { "text-color": ["case", isCapital, "#0A5555", "#13243F"], "text-halo-color": "rgba(255,255,255,.92)", "text-halo-width": 1.8 } });
         areaLabel("region-labels", "region-labels", 13);
         areaLabel("district-labels", "district-labels", 12.5);
+
+        // the housing plot: the circle of nearby facilities and the point itself
+        map.addLayer({ id: "plot-fill", type: "fill", source: "plot", filter: ["==", ["geometry-type"], "Polygon"], paint: { "fill-color": "#0A5555", "fill-opacity": 0.07 } }, firstSymbol);
+        map.addLayer({ id: "plot-line", type: "line", source: "plot", filter: ["==", ["geometry-type"], "Polygon"], paint: { "line-color": "#0A5555", "line-width": 2, "line-dasharray": [2, 1.5] } }, firstSymbol);
+        map.addLayer({ id: "plot-dot", type: "circle", source: "plot", filter: ["==", ["geometry-type"], "Point"], paint: {
+          "circle-radius": 7, "circle-color": "#B5562F", "circle-stroke-color": "#FFFFFF", "circle-stroke-width": 2.5, "circle-pitch-alignment": "map",
+        } });
 
         // ring on the ground under the selected place
         map.addLayer({ id: "poi-sel", type: "circle", source: "poi-sel", paint: {
@@ -196,6 +208,13 @@ export default function MapView(p: Props) {
 
         map.on("mousemove", e => {
           const P = props.current;
+          if (P.picking) {
+            map!.getCanvas().style.cursor = "crosshair";
+            P.onHover(null);
+            setHover("regions", undefined);
+            setHover("districts", undefined);
+            return;
+          }
           const modelId = pickModel(e.point.x, e.point.y);
           if (modelId) {
             map!.getCanvas().style.cursor = "pointer";
@@ -227,6 +246,7 @@ export default function MapView(p: Props) {
         map.on("click", e => {
           const P = props.current;
           P.onHover(null);
+          if (P.picking && P.onPlot) { map!.getCanvas().style.cursor = ""; P.onPlot([e.lngLat.lng, e.lngLat.lat]); return; }
           const modelId = pickModel(e.point.x, e.point.y);
           if (modelId) { P.onPoi(modelId); return; }
           const hit = pick(e);
@@ -296,6 +316,20 @@ export default function MapView(p: Props) {
     map.setPaintProperty("regions-line", "line-color", p.level === "country" ? "#FFFFFF" : "#9FB3B0");
     map.setPaintProperty("mask", "fill-opacity", p.level === "country" ? 0.35 : 0.55);
   }, [ready, p.regions, p.regionLabels, p.districts, p.districtLabels, p.mask, p.footprints, p.level, p.sel.regionId, p.sel.districtId]);
+
+  /* ---------- housing plot ---------- */
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map) return;
+    const src = map.getSource("plot") as GeoJSONSource | undefined;
+    src?.setData(p.plot ? {
+      type: "FeatureCollection",
+      features: [
+        { type: "Feature", properties: { id: "ring" }, geometry: p.plot.ring },
+        { type: "Feature", properties: { id: "at" }, geometry: { type: "Point", coordinates: p.plot.at } },
+      ],
+    } : EMPTY);
+  }, [ready, p.plot]);
 
   // facilities: flat markers always, 3D models when close enough to read them
   const feats = useMemoFeats(p);
