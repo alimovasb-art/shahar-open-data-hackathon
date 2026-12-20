@@ -103,7 +103,7 @@ export function WalkLegend({ lang, mode, onMode, zoomedIn, x3d, onX3d, catchment
           {catchment && x3d === "off" && <i className="wk-catch-key" aria-hidden="true"><s /><s /><s /></i>}
           {x3d === "on" ? tw(lang, "wkX3dHint") : catchment ? tw(lang, "wkCatch") : zoomedIn ? tw(lang, "wkHint") : tw(lang, "wkHintFar")}
         </span>
-        {zoomedIn && (
+        {(
           <button className={x3d === "on" ? "btn btn-ghost btn-sm wk-x3d" : "btn btn-primary btn-sm wk-x3d"} onClick={onX3d} disabled={x3d === "busy"} aria-pressed={x3d === "on"} aria-busy={x3d === "busy"}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5M3 17.5l9 5 9-5" /></svg>
             {x3d === "busy" ? tw(lang, "wkX3dBusy") : x3d === "on" ? tw(lang, "wkX3dOff") : tw(lang, "wkX3d")}

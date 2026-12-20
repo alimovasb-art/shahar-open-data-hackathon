@@ -59,7 +59,7 @@ h2[tabindex="-1"]:focus { outline: none; }
 }
 .topbar > * { pointer-events: auto; }
 .brandbox {
-  display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 14px 0 8px;
+  flex: none; display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 14px 0 8px;
   background: var(--lapis); color: #fff; border-radius: var(--r);
   box-shadow: var(--shadow);
   background-image: url("/brand/girih-tile-filled.svg");
@@ -70,7 +70,7 @@ h2[tabindex="-1"]:focus { outline: none; }
 .brand-name { font-weight: 700; font-size: 15px; letter-spacing: .01em; }
 .brand-sub { font-size: 11.5px; opacity: .82; }
 
-.search { position: relative; width: min(390px, 36vw); }
+.search { position: relative; flex: 0 6 390px; min-width: 200px; }
 .search input {
   width: 100%; height: 48px; padding: 0 16px 0 44px; border: 0; border-radius: var(--r);
   background: var(--paper); box-shadow: var(--shadow); font-size: 15px; color: var(--ink);
@@ -94,9 +94,9 @@ h2[tabindex="-1"]:focus { outline: none; }
 .search-dot.t-district { background: var(--dome-100); }
 .search-dot.t-poi { background: var(--dome); border-color: #fff; box-shadow: 0 0 0 1.5px var(--dome); }
 
-.chips { display: flex; gap: 8px; overflow-x: auto; padding: 4px 2px; scrollbar-width: none; animation: fadein .3s var(--ease); }
+.chips { flex: 0 1 auto; min-width: 0; display: flex; gap: 6px; overflow-x: auto; padding: 4px 2px; scrollbar-width: none; animation: fadein .3s var(--ease); }
 .chip {
-  display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 12px; white-space: nowrap;
   border: 1px solid var(--line-2); border-radius: 999px; background: var(--paper); font-size: 14px;
   box-shadow: 0 1px 2px rgba(19, 36, 63, .08);
   transition: background .2s var(--ease), border-color .2s var(--ease), color .2s var(--ease);
@@ -106,9 +106,15 @@ h2[tabindex="-1"]:focus { outline: none; }
 .chip[aria-pressed="false"] { color: var(--ink-3); background: rgba(255, 255, 255, .82); }
 .chip[aria-pressed="false"] i { opacity: .35; }
 .chip[aria-pressed="true"] { border-color: transparent; background: var(--ink); color: #fff; }
+/* Tashkent in 3D: the one switch that changes the whole map, so it wears the dome colour */
+.chip-3d { font-weight: 600; color: var(--dome-700); border-color: var(--dome-700); background: var(--paper); }
+.chip-3d svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+.chip-3d[aria-pressed="false"] { color: var(--dome-700); background: var(--paper); }
+.chip-3d:hover { background: var(--dome-50); }
+.chip-3d[aria-pressed="true"] { background: var(--dome-700); color: #fff; }
 
 .lang {
-  margin-left: auto; display: flex; height: 40px; padding: 3px; gap: 2px;
+  flex: none; margin-left: auto; display: flex; height: 40px; padding: 3px; gap: 2px;
   background: var(--paper); border-radius: 999px; box-shadow: var(--shadow);
 }
 .lang button { border: 0; background: none; padding: 0 12px; border-radius: 999px; font-size: 13px; font-weight: 600; color: var(--ink-2); transition: background .2s var(--ease), color .2s var(--ease); }
@@ -431,9 +437,9 @@ button.rb-row:hover { background: var(--ganch); }
   .topbar { flex-wrap: wrap; top: 8px; left: 8px; right: 8px; gap: 8px; }
   .brandbox .brand-sub { display: none; }
   .brandbox { height: 44px; }
-  .search { order: 3; width: 100%; }
+  .search { order: 3; flex: 1 1 100%; }
   .search input { height: 44px; }
-  .chips { order: 4; width: 100%; }
+  .chips { order: 4; flex: 1 1 100%; }
   .lang { height: 38px; }
   .panel {
     top: auto; left: 0; right: 0; bottom: 0; width: auto; height: 46vh; border-radius: var(--r-lg) var(--r-lg) 0 0;

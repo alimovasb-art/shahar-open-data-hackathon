@@ -23,7 +23,7 @@ import { WalkBuildingCard, WalkCard, walkFigures, WalkLegend, type WalkBuilding 
 import { ACCESS_PROP, loadTk, TK, TK_GEO, type TkMeta, type WalkMode } from "@/lib/tk/data";
 import { catchmentOf, routesFrom } from "@/lib/tk/walk";
 import { TK_IDS } from "@/lib/tk/city3d";
-import { collapse, explode, resetExplode, type CutStats } from "@/lib/tk/explode";
+import { collapse, explode, isExploded, resetExplode, type CutStats } from "@/lib/tk/explode";
 import "@/lib/tk/explode.css";
 import { tw, type WKey } from "@/lib/i18nWalk";
 import { pct } from "@/lib/format";
@@ -141,7 +141,11 @@ export default function MapApp() {
     const mq = window.matchMedia(NARROW);
     const on = () => setNarrow(mq.matches);
     mq.addEventListener("change", on);
-    const onHash = () => setSel(readHash());
+    const onHash = () => {
+      if (mapRef.current && isExploded()) resetExplode(mapRef.current);
+      setX3d("off");
+      setSel(readHash());
+    };
     window.addEventListener("hashchange", onHash);
     return () => { mq.removeEventListener("change", on); window.removeEventListener("hashchange", onHash); };
   }, []);
@@ -341,11 +345,24 @@ export default function MapApp() {
   const onX3d = useCallback(async () => {
     const map = mapRef.current;
     if (!map || x3d === "busy") return;
-    if (x3d === "on") { setX3d("busy"); await collapse(map); setX3d("off"); return; }
+    if (x3d === "on") {
+      setX3d("busy");
+      try { await collapse(map); } catch { resetExplode(map); }
+      setX3d("off");
+      return;
+    }
     setX3d("busy");
     setHover(null);
+    try {
     const data = await loadTk();
     if (!data || !tkMeta) { setX3d("off"); return; }
+    // from afar the buildings are not loaded yet: fly down to a block first
+    if (map.getZoom() < 14.6) {
+      const to = walkB ? walkB.at : districtArea ? districtArea.properties.center as [number, number] : (map.getCenter().toArray() as [number, number]);
+      map.flyTo({ center: to, zoom: 15.4, pitch: 55, duration: 1600, essential: true });
+      await new Promise<void>(res => map.once("moveend", () => res()));
+      await new Promise<void>(res => { if (map.loaded()) res(); else map.once("idle", () => res()); });
+    }
     const c = walkB ? { lng: walkB.at[0], lat: walkB.at[1] } : map.getCenter();
     const basemap3d = map.getStyle().layers.filter(l => l.type === "fill-extrusion" && !l.id.startsWith("tk-") && !l.id.startsWith("xp-")).map(l => l.id);
     const hide = [...TK_IDS, ...basemap3d, "pois", "pois-dot", "poi-sel", "districts-fill", "districts-line", "regions-line", "selected-line", "mask",
@@ -356,8 +373,22 @@ export default function MapApp() {
       texts: plateTexts, popScale: di => scale[di] ?? 1, sidePad: narrow ? 40 : padding.left + 120,
     });
     setX3d(st ? "on" : "off");
-  }, [x3d, tkMeta, walkB, walkMode, walkPops, plateTexts, narrow, padding.left]);
+    } catch (e) {
+      console.warn("3D layers", e);
+      resetExplode(map);
+      setX3d("off");
+    }
+  }, [x3d, tkMeta, walkB, walkMode, walkPops, plateTexts, narrow, padding.left, districtArea]);
   useEffect(() => () => { if (mapRef.current) resetExplode(mapRef.current); }, []);
+  // walking switched off by leaving Tashkent: the plates must not stay on the map
+  useEffect(() => { if (!walkOn && mapRef.current && isExploded()) resetExplode(mapRef.current); }, [walkOn]);
+  // the button in the top bar: from anywhere in the country straight into Tashkent in 3D
+  const open3d = useCallback(() => {
+    if (isCapital) { toggleWalk(); return; }
+    go({ regionId: CAPITAL, districtId: null, poiId: null });
+    setTilt(true); setWalkOn(true);
+    loadTk();
+  }, [isCapital, toggleWalk, go]);
   const walkCard = isCapital && tkMeta && (level === "region" ? walkCity : walkHere)
     ? <WalkCard lang={lang} fig={(level === "region" ? walkCity : walkHere)!} city={level === "region" ? null : walkCity} mode={walkMode} on={walkOn}
         onToggle={toggleWalk} onMode={m => { setWalkMode(m); if (!walkOn) toggleWalk(); }} />
@@ -485,15 +516,17 @@ export default function MapApp() {
         </div>
         <SearchBox lang={lang} items={searchItems} onFocus={loadAllRegions}
           onPick={i => go({ regionId: i.regionId, districtId: i.districtId ?? null, poiId: i.poiId ?? null })} />
-        {(level === "district" || (level === "region" && isCapital)) && (
-          <div className="chips" role="group" aria-label={t("catAria")}>
-            {POI_KINDS.map(k => (
+        <div className="chips" role="group" aria-label={t("catAria")}>
+          <button className="chip chip-3d" aria-pressed={walkOn} onClick={open3d} title={tw(lang, "wk3dAria")} aria-label={tw(lang, "wk3dAria")}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z" /><path d="M4 7.5l8 4.5 8-4.5M12 12v9" /></svg>
+            {tw(lang, "wk3d")}
+          </button>
+          {(level === "district" || (level === "region" && isCapital)) && POI_KINDS.map(k => (
               <button key={k} className="chip" aria-pressed={kinds.has(k)} onClick={() => toggleKind(k)}>
                 <i style={{ background: `var(--k-${k})` }} aria-hidden="true" />{kindLabel(lang, k)}
               </button>
-            ))}
-          </div>
-        )}
+          ))}
+        </div>
         <div className="lang" role="group" aria-label={t("langAria")}>
           {(["ru", "uz", "en"] as Lang[]).map(l => (
             <button key={l} lang={l === "uz" ? "uz-Latn" : l} aria-pressed={lang === l} onClick={() => setLang(l)}>{l.toUpperCase()}</button>
