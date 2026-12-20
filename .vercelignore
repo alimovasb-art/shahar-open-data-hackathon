@@ -1,3 +1,7 @@
-scripts/data/node_modules
-.next
+# only the app is deployed: no local caches, data scripts or notes
 node_modules
+.next
+scripts
+*.tsbuildinfo
+/*.md
+!/README.md
