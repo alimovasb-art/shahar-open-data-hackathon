@@ -517,6 +517,36 @@ button.btn-ghost { background: var(--paper); font-family: inherit; cursor: point
 .sim-in input[type="number"]:focus-visible { outline: 2px solid var(--dome); outline-offset: 1px; }
 .sim-in input[type="range"] { width: 100%; height: 38px; accent-color: var(--dome); }
 .sim-out { margin: 8px 0; }
+.sim-total { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; column-gap: 12px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.sim-total span { font-size: 13px; color: var(--ink-2); }
+.sim-total b { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sim-total small { grid-column: 1 / -1; margin-top: 2px; font-size: 12px; color: var(--ink-3); }
+.agemix { margin: 10px 0 4px; }
+.agebar { display: flex; gap: 2px; height: 14px; margin-bottom: 10px; }
+.agebar i { display: block; min-width: 3px; height: 100%; }
+.agebar i:first-child { border-radius: 4px 0 0 4px; }
+.agebar i:last-child { border-radius: 0 4px 4px 0; }
+.agelist { display: grid; gap: 5px; margin: 0 0 6px; padding: 0; list-style: none; font-size: 13px; color: var(--ink-2); }
+.agelist li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto 40px; align-items: center; gap: 8px; }
+.agelist .sw { width: 10px; height: 10px; border-radius: 3px; }
+.agelist b { font-weight: 600; color: var(--ink); text-align: right; font-variant-numeric: tabular-nums; }
+.agelist small { font-size: 12px; color: var(--ink-3); text-align: right; font-variant-numeric: tabular-nums; }
+.agelist li.is-key span, .agelist li.is-key b { color: var(--ink); font-weight: 700; }
+.sim-h { margin: 16px 0 8px; font-size: 14px; }
+.sim-more { margin-top: 8px; }
+.sim-more p { margin: 6px 0 0; }
+.sim-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.need { display: flex; flex-direction: column; padding: 12px; border: 1px solid var(--line); border-radius: var(--r); background: var(--paper); }
+.need-t { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-2); }
+.need-t i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
+.need-v { margin-top: 4px; font-size: 24px; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.need-v small { margin-left: 5px; font-size: 13px; font-weight: 500; color: var(--ink-2); }
+.need-s { margin: 2px 0 10px; font-size: 12px; line-height: 1.35; color: var(--ink-3); }
+.pictos { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 4px; }
+.picto { width: 18px; height: 22px; border: 1.5px solid var(--c); border-radius: 9px 9px 2px 2px; background: linear-gradient(to top, var(--c) calc(var(--f) * 100%), transparent 0); }
+.pictos b { font-size: 14px; color: var(--ink-2); }
+.pictos em { margin-left: 4px; font-style: normal; font-size: 12.5px; font-weight: 600; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.need-u { margin: 8px 0 0; font-size: 11.5px; line-height: 1.4; color: var(--ink-3); }
 .sim-stove { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 2px 0 4px; font-size: 12.5px; color: var(--ink-2); }
 .sim-plot { margin: 10px 0 4px; padding: 10px 12px; border-radius: var(--r); background: var(--ganch); border: 1px solid var(--line); }
 .sim-plot-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
@@ -537,6 +567,8 @@ button.btn-ghost { background: var(--paper); font-family: inherit; cursor: point
 /* the image of each block is cut to its border box: margins would push the content out of it */
 .pdf-on > * { margin: 0 !important; padding-bottom: 10px; }
 .pdf-on .sim-plot, .pdf-on .verdict { padding-bottom: 26px; }
+.pdf-on > .verdict { margin-bottom: 0; }
+.pdf-on > .sim-need { padding-bottom: 24px; }
 .p-acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 6px; }
 .p-acts .btn-sm { margin-top: 0; }
 a.btn-ghost { background: var(--paper); }

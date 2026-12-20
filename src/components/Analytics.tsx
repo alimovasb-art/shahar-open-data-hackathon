@@ -713,6 +713,67 @@ const VERDICT: Record<Verdict, { title: AKey; color: string }> = {
   no: { title: "simNo", color: "var(--k-hospital)" },
 };
 
+type Shares = NonNullable<ReturnType<typeof ageShares>>;
+
+/** New residents by age: a bar in proportion and the counts. School and preschool ages wear the facility colours. */
+function AgeMix({ lang, residents, shares }: { lang: Lang; residents: number; shares: Shares }) {
+  const full = shares.s0_2 != null && shares.s65 != null;
+  const rows: Array<{ k: AKey; share: number; color: string; key?: boolean }> = full
+    ? [
+      { k: "simA0", share: shares.s0_2!, color: "#B7C4C1" },
+      { k: "simA3", share: shares.s3_5, color: KIND_COLOR.kindergarten, key: true },
+      { k: "simA6", share: shares.s6_17, color: KIND_COLOR.school, key: true },
+      { k: "simA18", share: Math.max(0, 1 - shares.s0_2! - shares.s3_5 - shares.s6_17 - shares.s65!), color: "#97A6A3" },
+      { k: "simA65", share: shares.s65!, color: "#6E7E7B" },
+    ]
+    : [
+      { k: "simA3", share: shares.s3_5, color: KIND_COLOR.kindergarten, key: true },
+      { k: "simA6", share: shares.s6_17, color: KIND_COLOR.school, key: true },
+      { k: "simAOther", share: Math.max(0, 1 - shares.s3_5 - shares.s6_17), color: "#97A6A3" },
+    ];
+  const n = (sh: number) => (residents * sh >= 100 ? Math.round((residents * sh) / 10) * 10 : Math.round(residents * sh));
+  return (
+    <div className="agemix">
+      <div className="agebar" aria-hidden="true">
+        {rows.map(r => <i key={r.k} style={{ flexGrow: r.share, background: r.color }} />)}
+      </div>
+      <ul className="agelist">
+        {rows.map(r => (
+          <li key={r.k} className={r.key ? "is-key" : undefined}>
+            <i className="sw" style={{ background: r.color }} aria-hidden="true" />
+            <span>{nb(ta(lang, r.k))}</span>
+            <b>{fmt(lang, n(r.share))}</b>
+            <small>{pct(lang, r.share)}</small>
+          </li>
+        ))}
+      </ul>
+      <p className="muted small">{ta(lang, "simAgeNote", { y: shares.year })}</p>
+    </div>
+  );
+}
+
+/** Places needed for one kind of facility, with icons that fill as much as an average facility would. */
+function NeedTile({ lang, color, title, value, unit, sub, eq, note }: {
+  lang: Lang; color: string; title: string; value: string; unit: string; sub: string; eq: number | null; note: string | null;
+}) {
+  const icons = eq == null ? 0 : Math.min(8, Math.max(1, Math.ceil(eq - 1e-9)));
+  return (
+    <div className="need" style={{ ["--c" as string]: color }}>
+      <span className="need-t"><i aria-hidden="true" />{title}</span>
+      <span className="need-v">{value}<small>{unit}</small></span>
+      <span className="need-s">{sub}</span>
+      {eq != null && (
+        <div className="pictos" role="img" aria-label={`≈ ${fmt(lang, eq, 1)} × ${note ?? ""}`}>
+          {Array.from({ length: icons }, (_, i) => <span key={i} className="picto" style={{ ["--f" as string]: Math.max(0, Math.min(1, eq - i)) }} />)}
+          {eq > 8 && <b>+</b>}
+          <em>≈ {fmt(lang, eq, eq < 1 ? 2 : eq < 10 ? 1 : 0)}</em>
+        </div>
+      )}
+      {note && <p className="need-u">{note}</p>}
+    </div>
+  );
+}
+
 /**
  * "Will the district cope with a new housing complex?"
  *  residents = flats × occupied share × household size (SIAT, region);
@@ -782,13 +843,17 @@ export function NewHousing({ lang, data, id, regionId, name, sim, facData = null
     copy.classList.add("pdf-on");
     copy.removeAttribute("id");
     copy.querySelectorAll("[id]").forEach(e => e.removeAttribute("id"));
+    copy.querySelectorAll("details").forEach(e => { e.open = true; });
+    // a conclusion document leads with the conclusion
+    const verdictEl = copy.querySelector(".verdict"), firstHeading = copy.querySelector(":scope > h3");
+    if (verdictEl && firstHeading) copy.insertBefore(verdictEl, firstHeading);
     wrap.appendChild(copy);
     document.body.appendChild(wrap);
     try {
       const { downloadPdf } = await import("./exportFiles");
       const now = new Date();
       const d = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-      await downloadPdf(copy, `Shahar-${name.replace(/[\\/:*?"<>|]+/g, "").replace(/\s+/g, "-")}-${d}.pdf`, `${d}  ·  siat.stat.uz, OpenStreetMap, ${POWER_NORM.doc[lang]}`);
+      await downloadPdf(copy, `Shahar-${name.replace(/[\\/:*?"<>|]+/g, "").replace(/\s+/g, "-")}-${d}.pdf`, `${d}  ·  siat.stat.uz, OpenStreetMap, ${POWER_NORM.doc.en}`);
     } finally {
       wrap.remove();
       setBusy(false);
@@ -820,10 +885,9 @@ export function NewHousing({ lang, data, id, regionId, name, sim, facData = null
           {STOVES.map(k => <button key={k} role="radio" aria-checked={stove === k} tabIndex={stove === k ? 0 : -1} onClick={() => setStove(k)}>{ta(lang, k === "gas" ? "simGas" : "simElectric")}</button>)}
         </div>
       </div>
-      <p className="meta0">{ta(lang, "simHh", { v: fmt(lang, hh.value, 1), y: hh.year })}</p>
 
       {sim && (
-        <div className="sim-plot">
+        <div className={sim.plot || sim.picking ? "sim-plot" : "sim-plot no-pdf"}>
           <div className="sim-plot-row">
             <b>{ta(lang, "simPlot")}</b>
             <div className="sim-plot-btns no-pdf">
@@ -844,22 +908,26 @@ export function NewHousing({ lang, data, id, regionId, name, sim, facData = null
         </div>
       )}
 
-      <dl className="sim-out" aria-live="polite">
-        <div><dt>{ta(lang, "simResidents")}</dt><dd>{fmt(lang, round(residents))}</dd></div>
-        <div>
-          <dt>{nb(ta(lang, "simKids"))}</dt><dd>{fmt(lang, round(kids))}</dd>
-          {schoolEq != null && pps && <span className="pp-cmp">{schoolEq < 1
-            ? ta(lang, "simKidsSub", { p: pct(lang, schoolEq), n: fmt(lang, pps.value) })
-            : ta(lang, "simKidsSubN", { x: fmt(lang, schoolEq, 1), n: fmt(lang, pps.value) })}</span>}
-        </div>
-        <div>
-          <dt>{nb(ta(lang, "simPre"))}</dt><dd>{fmt(lang, round(pre))}</dd>
-          {cov && preNeed != null && <span className="pp-cmp">{ta(lang, "simPreSub", { n: fmt(lang, places(preNeed)), c: pct(lang, Math.min(1, cov.value)) })}</span>}
-          {kgEq != null && kgAvg && <span className="pp-cmp">{kgEq < 1
-            ? ta(lang, "simKgEq", { p: pct(lang, kgEq), n: fmt(lang, Math.round(kgAvg)) })
-            : ta(lang, "simKgEqN", { x: fmt(lang, kgEq, 1), n: fmt(lang, Math.round(kgAvg)) })}</span>}
-        </div>
-        {mw != null && kw != null && (
+      <div className="sim-total" aria-live="polite">
+        <span>{ta(lang, "simResidents")}</span>
+        <b>{fmt(lang, round(residents))}</b>
+        <small>{ta(lang, "simHow", { f: fmt(lang, Math.max(0, flats)), o: occ, h: fmt(lang, hh.value, 1), y: hh.year })}</small>
+      </div>
+      <AgeMix lang={lang} residents={residents} shares={shares} />
+
+      {/* one block, so the heading never parts from its tiles in the PDF */}
+      <div className="sim-need">
+      <h4 className="sim-h">{ta(lang, "simNeed")}</h4>
+      <div className="sim-tiles" aria-live="polite">
+        <NeedTile color={KIND_COLOR.school} title={ta(lang, "simNeedSchool")} value={fmt(lang, places(kids))} unit={ta(lang, "simPlaces")}
+          sub={ta(lang, "simNeedSchoolSub")} eq={schoolEq} note={pps ? ta(lang, "simUnitSchool", { n: fmt(lang, pps.value) }) : null} lang={lang} />
+        <NeedTile color={KIND_COLOR.kindergarten} title={ta(lang, "simNeedKg")} value={preNeed != null ? fmt(lang, places(preNeed)) : "—"} unit={ta(lang, "simPlaces")}
+          sub={cov ? ta(lang, "simNeedKgSub", { c: pct(lang, Math.min(1, cov.value)) }) : ""} eq={kgEq} note={kgAvg ? ta(lang, "simUnitKg", { n: fmt(lang, Math.round(kgAvg)) }) : null} lang={lang} />
+      </div>
+      </div>
+
+      {mw != null && kw != null && (
+        <dl className="sim-out">
           <div>
             <dt>{ta(lang, "simPower")}</dt><dd>{ta(lang, "simPowerVal", { v: fmt(lang, mw, mw < 10 ? 2 : 1) })}</dd>
             <span className="pp-cmp">
@@ -867,8 +935,8 @@ export function NewHousing({ lang, data, id, regionId, name, sim, facData = null
               {" "}{ta(lang, flats > POWER_NORM.last ? "simPowerNoteBig" : "simPowerNote")}
             </span>
           </div>
-        )}
-      </dl>
+        </dl>
+      )}
 
       {verdict && (
         <div className={`verdict v-${verdict}`} style={{ ["--v" as string]: VERDICT[verdict].color }} role="status">
@@ -886,9 +954,12 @@ export function NewHousing({ lang, data, id, regionId, name, sim, facData = null
       {city?.schoolPlaceShortage && city.kindergartenPlaceShortage && (
         <p className="small">{ta(lang, "simCity", { d: monthYear(lang, city.schoolPlaceShortage.asOf), s: fmt(lang, city.schoolPlaceShortage.value), k: fmt(lang, city.kindergartenPlaceShortage.value) })}</p>
       )}
-      <p className="muted small">{ta(lang, "simRule")}</p>
-      <p className="muted small">{ta(lang, "simNote")}</p>
-      <SiatLinks data={data} keys={["householdSize", "age3_5", "age6_7", "age8_15", "age16_17", "pop", "pupils", "schools", "preschools", "preschoolKids", "preschoolCoverage"]} lang={lang} />
+      <details className="tbl sim-more">
+        <summary>{ta(lang, "simHowTitle")}</summary>
+        <p className="muted small">{ta(lang, "simRule")}</p>
+        <p className="muted small">{ta(lang, "simNote")}</p>
+        <SiatLinks data={data} keys={["householdSize", "age0_2", "age3_5", "age6_7", "age8_15", "age16_17", "age65p", "pop", "pupils", "schools", "preschools", "preschoolKids", "preschoolCoverage"]} lang={lang} />
+      </details>
       <div className="no-pdf">
         <button className="dl-btn" onClick={pdf} disabled={busy} aria-busy={busy}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14" /></svg>
