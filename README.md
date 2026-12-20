@@ -4,6 +4,8 @@
 
 Open Data Challenge, IT Park Tashkent, December 2026 · Social sector track: population and agricultural census.
 
+**Live demo: [shahar-pulse.vercel.app](https://shahar-pulse.vercel.app/#r=1726)** (opens on Tashkent; press **Tour** in the top bar for a walk through every feature).
+
 ![Tashkent in 3D: every building coloured by the minutes on foot to the nearest school](docs/screenshots/walk-3d.jpg)
 
 | | |
