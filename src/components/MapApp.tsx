@@ -19,6 +19,14 @@ import { classOf, METRIC_SPEC, type Metric } from "@/lib/metrics";
 import type { AreaFC, AreaProps, DataIndex, FacilityData, Lang, ModelsManifest, PoiFC, PoiKind, Selection, TashkentStats } from "@/lib/types";
 import { CAPITAL, POI_KINDS } from "@/lib/types";
 import { circle, contains, km, PLOT_KM } from "@/lib/sim";
+import { WalkBuildingCard, WalkCard, walkFigures, WalkLegend, type WalkBuilding } from "./Walk";
+import { ACCESS_PROP, loadTk, TK, TK_GEO, type TkMeta, type WalkMode } from "@/lib/tk/data";
+import { catchmentOf, routesFrom } from "@/lib/tk/walk";
+import { TK_IDS } from "@/lib/tk/city3d";
+import { collapse, explode, resetExplode, type CutStats } from "@/lib/tk/explode";
+import "@/lib/tk/explode.css";
+import { tw, type WKey } from "@/lib/i18nWalk";
+import { pct } from "@/lib/format";
 
 type Area = Feature<Geometry, AreaProps>;
 const UZ_BBOX: [number, number, number, number] = [55.9, 37.1, 73.2, 45.6];
@@ -105,6 +113,14 @@ export default function MapApp() {
   // picking belongs to the district it started in, so leaving the district ends it
   const [pickingFor, setPickingFor] = useState<string | null>(null);
   const [pickDistrict, setPickDistrict] = useState<string | null>(null);
+  // Tashkent at building level: walking access over the street network
+  const [walkOn, setWalkOn] = useState(false);
+  const [walkMode, setWalkMode] = useState<WalkMode>("school");
+  const [tkMeta, setTkMeta] = useState<TkMeta | null>(null);
+  const [walkB, setWalkB] = useState<WalkBuilding | null>(null);
+  const [walkCatch, setWalkCatch] = useState<{ key: string; fc: GeoJSON.FeatureCollection | null } | null>(null);
+  const [x3d, setX3d] = useState<"off" | "busy" | "on">("off");
+  const [mapZoom, setMapZoom] = useState(5);
   const setWeights = useCallback((w: Weights) => { setWeightsState(w); localStorage.setItem("sp-weights", JSON.stringify(w)); }, []);
   const onIndex = useCallback((focus?: string) => setDash({ kind: "country", tab: "index", focus: focus ?? null }), []);
   const closeDash = useCallback(() => setDash(null), []);
@@ -138,6 +154,9 @@ export default function MapApp() {
 
   // keep the address bar in step, so a view can be shared
   const go = useCallback((next: Selection) => {
+    // going anywhere puts the 3D layers back first
+    if (mapRef.current) resetExplode(mapRef.current);
+    setX3d("off");
     setSel(next);
     setCameraKey(k => k + 1);
     setPanelOpen(true);
@@ -260,6 +279,90 @@ export default function MapApp() {
     ? { left: 20, right: 20, top: 120, bottom: panelOpen ? Math.round(window.innerHeight * 0.45) : 40 }
     : { left: panelOpen ? 440 : 40, right: 80, top: 110, bottom: 40 }), [narrow, panelOpen]);
 
+  /* ---------- walking access, Tashkent only ---------- */
+  useEffect(() => {
+    if (!isCapital || tkMeta) return;
+    fetch(TK + "city.json").then(r => (r.ok ? r.json() : null)).then(m => { if (m) setTkMeta(m); }).catch(() => {});
+  }, [isCapital, tkMeta]);
+  // leaving Tashkent turns it off (adjusted while rendering, not in an effect)
+  if (!isCapital && (walkOn || walkB)) { setWalkOn(false); setWalkB(null); setX3d("off"); }
+  const walkPops = useMemo(() => {
+    const out: Record<string, number | undefined> = {};
+    if (!isCapital || !region) return out;
+    for (const d of region.features) { const g = TK_GEO[d.properties.id]; if (g) out[g] = trendForecast(d.properties.population)?.latest; }
+    return out;
+  }, [isCapital, region]);
+  const walkCity = useMemo(() => (tkMeta ? walkFigures(tkMeta, null, walkPops) : null), [tkMeta, walkPops]);
+  const walkGeo = sel.districtId ? TK_GEO[sel.districtId] ?? null : null;
+  const walkHere = useMemo(() => (tkMeta && walkGeo ? walkFigures(tkMeta, walkGeo, walkPops) : null), [tkMeta, walkGeo, walkPops]);
+  const walkFar = useMemo(() => {
+    const out: Record<string, number | null> = {};
+    if (!tkMeta) return out;
+    for (const [g, m] of Object.entries(tkMeta.districts)) out[g] = walkMode === "m15" ? 1 - m.m15[4] : 1 - m[walkMode][2];
+    return out;
+  }, [tkMeta, walkMode]);
+  const walkProp = useMemo(() => (walkOn && tkMeta ? { mode: walkMode, meta: tkMeta, far: walkFar } : null), [walkOn, tkMeta, walkMode, walkFar]);
+  const toggleWalk = useCallback(() => {
+    if (walkOn) {
+      if (mapRef.current) resetExplode(mapRef.current);
+      setX3d("off"); setWalkB(null); setWalkOn(false);
+    } else {
+      setTilt(true); setWalkOn(true);
+      loadTk();   // facilities and cells for the routes, in the background
+    }
+  }, [walkOn]);
+  const onBuilding = useCallback((b: { id: string | number | null; at: [number, number]; h: number | null }) => {
+    const nb: WalkBuilding = { ...b, routes: undefined };
+    setWalkB(nb);
+    loadTk().then(d => (d ? routesFrom(b.at, d.sites) : null)).then(routes => setWalkB(cur => (cur === nb ? { ...nb, routes } : cur))).catch(() => setWalkB(cur => (cur === nb ? { ...nb, routes: null } : cur)));
+  }, []);
+  // a selected facility: the streets within 5, 10 and 15 minutes of it
+  const catchKey = walkOn && poi ? poi.properties.id : null;
+  useEffect(() => {
+    if (!catchKey || !poi) return;
+    const c = poi.geometry.coordinates as [number, number];
+    catchmentOf(c).then(fc => setWalkCatch({ key: catchKey, fc })).catch(() => setWalkCatch({ key: catchKey, fc: null }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [catchKey]);
+  const walkCatchFc = walkCatch && walkCatch.key === catchKey ? walkCatch.fc : null;
+  // the 3D layers: one square of the city pulled apart into plates
+  const plateTexts = useCallback((st: CutStats) => {
+    const k = walkMode === "m15" ? "school" : walkMode;
+    const r100 = (n: number) => Math.round(n / 100) * 100;
+    return {
+      bld: [tw(lang, "plBld"), tw(lang, "plBldS", { n: fmt(lang, st.bld) })] as [string, string],
+      roads: [tw(lang, "plRoads"), tw(lang, "plRoadsS", { km: fmt(lang, st.roadKm, 1), s: st.n.school, k: st.n.kindergarten, c: st.n.clinic })] as [string, string],
+      pop: [tw(lang, "plPop"), tw(lang, "plPopS", { n: fmt(lang, r100(st.pop)) })] as [string, string],
+      walk: [tw(lang, `plWalk_${k}` as WKey), st.far == null ? "" : tw(lang, "plWalkS", { p: pct(lang, st.far, 1) })] as [string, string],
+      green: [tw(lang, "plGreen"), st.canopy == null ? "" : tw(lang, "plGreenS", { p: pct(lang, st.canopy, 1) })] as [string, string],
+      sat: [tw(lang, "plSat"), tw(lang, "plSatS")] as [string, string],
+    };
+  }, [lang, walkMode]);
+  const onX3d = useCallback(async () => {
+    const map = mapRef.current;
+    if (!map || x3d === "busy") return;
+    if (x3d === "on") { setX3d("busy"); await collapse(map); setX3d("off"); return; }
+    setX3d("busy");
+    setHover(null);
+    const data = await loadTk();
+    if (!data || !tkMeta) { setX3d("off"); return; }
+    const c = walkB ? { lng: walkB.at[0], lat: walkB.at[1] } : map.getCenter();
+    const basemap3d = map.getStyle().layers.filter(l => l.type === "fill-extrusion" && !l.id.startsWith("tk-") && !l.id.startsWith("xp-")).map(l => l.id);
+    const hide = [...TK_IDS, ...basemap3d, "pois", "pois-dot", "poi-sel", "districts-fill", "districts-line", "regions-line", "selected-line", "mask",
+      "district-labels", "region-labels", "plot-fill", "plot-line", "plot-dot", "footprints-fill", "footprints-line"].filter(id => map.getLayer(id));
+    const scale = data.cells ? data.cells.districts.map(g => { const p = walkPops[g], m = tkMeta.districts[g]; return p && m?.pop_model ? p / m.pop_model : 1; }) : [];
+    const st = await explode(map, {
+      center: { lng: c.lng, lat: c.lat }, metric: ACCESS_PROP[walkMode === "m15" ? "school" : walkMode].cell, data, hide,
+      texts: plateTexts, popScale: di => scale[di] ?? 1, sidePad: narrow ? 40 : padding.left + 120,
+    });
+    setX3d(st ? "on" : "off");
+  }, [x3d, tkMeta, walkB, walkMode, walkPops, plateTexts, narrow, padding.left]);
+  useEffect(() => () => { if (mapRef.current) resetExplode(mapRef.current); }, []);
+  const walkCard = isCapital && tkMeta && (level === "region" ? walkCity : walkHere)
+    ? <WalkCard lang={lang} fig={(level === "region" ? walkCity : walkHere)!} city={level === "region" ? null : walkCity} mode={walkMode} on={walkOn}
+        onToggle={toggleWalk} onMode={m => { setWalkMode(m); if (!walkOn) toggleWalk(); }} />
+    : null;
+
   /* ---------- search ---------- */
   const loadAllRegions = useCallback(() => {
     if (!country) return;
@@ -328,7 +431,7 @@ export default function MapApp() {
     panel = <CountryPanel lang={lang} regions={country.features} total={countryTotal} onPick={id => go({ regionId: id, districtId: null, poiId: null })} onDashboard={() => setDash({ kind: "country", tab: "overview", focus: null })} an={anCountry} />;
   } else if (regionArea && level === "region" && region && isCapital) {
     panel = <CityPanel lang={lang} region={regionArea} districts={region.features} stats={stats} facData={facData} metric={cityMetric} onMetric={setCityMetric}
-      poiCounts={poiCounts} shorts={shorts} onDashboard={() => setDash({ kind: "city", tab: "overview", focus: null })} an={anRegion} regionScore={regionScore} regionIds={regionIds}
+      poiCounts={poiCounts} shorts={shorts} onDashboard={() => setDash({ kind: "city", tab: "overview", focus: null })} an={anRegion} regionScore={regionScore} regionIds={regionIds} walk={walkCard}
       onPick={id => go({ regionId: sel.regionId, districtId: id, poiId: null })} onBack={() => go({ regionId: null, districtId: null, poiId: null })} />;
   } else if (regionArea && level === "region" && region) {
     panel = <RegionPanel lang={lang} region={regionArea} districts={region.features} onPick={id => go({ regionId: sel.regionId, districtId: id, poiId: null })} onBack={() => go({ regionId: null, districtId: null, poiId: null })}
@@ -339,7 +442,7 @@ export default function MapApp() {
   } else if (regionArea && districtArea) {
     panel = <DistrictPanel lang={lang} region={regionArea} district={districtArea} siblings={region?.features ?? []} shorts={isCapital ? shorts : undefined} pois={districtPois} kinds={kinds} onToggleKind={toggleKind} stats={stats} facData={facData}
       coverage={dataIndex?.regions.find(r => r.id === sel.regionId) ?? null}
-      onPoi={id => go({ ...sel, poiId: id })} onBack={() => go({ regionId: sel.regionId, districtId: null, poiId: null })} an={anRegion}
+      onPoi={id => go({ ...sel, poiId: id })} onBack={() => go({ regionId: sel.regionId, districtId: null, poiId: null })} an={anRegion} walk={walkCard}
       sim={{ plot: plotHere?.at ?? null, nearby, picking, onPick: () => setPickingFor(picking ? null : sel.districtId), onClear: () => { setPlot(null); setPickingFor(null); } }} />;
   }
 
@@ -354,7 +457,8 @@ export default function MapApp() {
         onDistrict={id => go({ regionId: sel.regionId, districtId: id, poiId: null })}
         onPoi={id => go({ ...sel, poiId: id })}
         onHover={setHover}
-        onMap={m => { mapRef.current = m; if (process.env.NODE_ENV !== "production") (window as unknown as { __map?: MLMap | null }).__map = m; }}
+        onMap={m => { mapRef.current = m; m?.on("zoomend", () => setMapZoom(m.getZoom())); if (process.env.NODE_ENV !== "production") (window as unknown as { __map?: MLMap | null }).__map = m; }}
+        walk={walkProp} walkSel={walkOn ? walkB : null} walkCatch={walkCatchFc} onBuilding={onBuilding} frozen={x3d !== "off"}
         poiTitle={poiTitle}
         areaSub={areaSub}
         picking={picking && level === "district"}
@@ -368,6 +472,10 @@ export default function MapApp() {
       />
 
       {picking && level === "district" && <div className="pick-hint" role="status">{ta(lang, "simPickHint")}</div>}
+      {walkOn && tkMeta && (
+        <WalkLegend lang={lang} mode={walkMode} onMode={setWalkMode} zoomedIn={mapZoom >= 12.4} x3d={x3d} onX3d={onX3d} />
+      )}
+      {walkOn && walkB && x3d === "off" && <WalkBuildingCard lang={lang} b={walkB} onClose={() => setWalkB(null)} />}
 
       {/* top bar */}
       <div className="topbar">

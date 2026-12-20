@@ -22,6 +22,11 @@ import type { FeatureCollection, Point, Polygon, MultiPolygon, Position } from "
 import { basemapStyle, classColorExpr, KIND_COLOR, markerSvg, svgToImage } from "@/lib/mapStyle";
 import type { Lang, Level, ModelsManifest, PoiFC, PoiKind, Selection } from "@/lib/types";
 import { CAPITAL, POI_KINDS } from "@/lib/types";
+import { Marker } from "maplibre-gl";
+import { addTkLayers, setTkMode, showTk, tkClear, tkHover, tkPosts, tkSelect, tkSet } from "@/lib/tk/city3d";
+import { ACCESS_PROP, WALK_SPEED, type TkMeta, type WalkMode } from "@/lib/tk/data";
+import { routeQuads, type Route } from "@/lib/tk/walk";
+import { tw, type WKey } from "@/lib/i18nWalk";
 
 export type AreaLayerFC = FeatureCollection<Polygon | MultiPolygon, { id: string; label: string; c: number | null }>;
 export type LabelFC = FeatureCollection<Point, { id: string; label: string }>;
@@ -55,6 +60,15 @@ type Props = {
   /** the plot and the circle around it */
   plot?: { at: [number, number]; ring: Polygon } | null;
   onPlot?: (at: [number, number]) => void;
+  /** Tashkent at building level: buildings coloured by minutes on foot; null when off */
+  walk?: { mode: WalkMode; meta: TkMeta; far: Record<string, number | null> } | null;
+  /** the clicked building and its routes (undefined while they are being found) */
+  walkSel?: { id: string | number | null; at: [number, number]; routes?: Partial<Record<string, Route>> | null } | null;
+  /** streets within 15 minutes of the selected facility */
+  walkCatch?: FeatureCollection | null;
+  onBuilding?: (b: { id: string | number | null; at: [number, number]; h: number | null }) => void;
+  /** while the 3D layers are apart the map only turns */
+  frozen?: boolean;
 };
 
 const EMPTY: FeatureCollection = { type: "FeatureCollection", features: [] };
@@ -193,7 +207,8 @@ export default function MapView(p: Props) {
 
         const pick = (e: MapMouseEvent): { layer: string; f: MapGeoJSONFeature } | null => {
           const z = map!.getZoom();
-          const layers = ["pois", "pois-dot", "districts-fill", "regions-fill"].filter(l => {
+          const walkOn = !!props.current.walk;
+          const layers = ["pois", "pois-dot", ...(walkOn ? ["tk-bld"] : []), "districts-fill", "regions-fill"].filter(l => {
             const layer = map!.getLayer(l);
             return layer && map!.getLayoutProperty(l, "visibility") !== "none" && z >= (layer.minzoom ?? 0) && z < (layer.maxzoom ?? 24);
           });
@@ -201,13 +216,14 @@ export default function MapView(p: Props) {
           const box: [[number, number], [number, number]] = [[e.point.x - 4, e.point.y - 4], [e.point.x + 4, e.point.y + 4]];
           const fs = map!.queryRenderedFeatures(box, { layers });
           if (!fs.length) return null;
-          const order = ["pois", "pois-dot", "districts-fill", "regions-fill"];
+          const order = ["pois", "pois-dot", "tk-bld", "districts-fill", "regions-fill"];
           fs.sort((a, b) => order.indexOf(a.layer.id) - order.indexOf(b.layer.id));
           return { layer: fs[0].layer.id, f: fs[0] };
         };
 
         map.on("mousemove", e => {
           const P = props.current;
+          if (P.frozen) { P.onHover(null); return; }
           if (P.picking) {
             map!.getCanvas().style.cursor = "crosshair";
             P.onHover(null);
@@ -224,6 +240,21 @@ export default function MapView(p: Props) {
           }
           const hit = pick(e);
           map!.getCanvas().style.cursor = hit ? "pointer" : "";
+          if (P.walk) tkHover(map!, hit?.layer === "tk-bld" ? (hit.f.id ?? null) : null);
+          if (hit?.layer === "tk-bld" && P.walk) {
+            const w = P.walk, pr = hit.f.properties as Record<string, number | undefined>;
+            const h = pr.height_m ? Math.round(pr.height_m) : null;
+            const line = (m: WalkMode) => {
+              if (m === "m15") {
+                const n = (["ws", "wk", "wc", "wp"] as const).filter(q => pr[q] != null && pr[q]! >= 0 && pr[q]! <= 1200).length;
+                return `${tw(P.lang, "wkK_m15")}: ${n} / 4`;
+              }
+              const d = pr[ACCESS_PROP[m].bld];
+              return `${tw(P.lang, `wkK_${m}` as WKey)}: ${d == null || d < 0 ? "—" : tw(P.lang, "wkMin", { m: Math.max(1, Math.round(d / WALK_SPEED)) })}`;
+            };
+            P.onHover({ x: e.point.x, y: e.point.y, title: h ? tw(P.lang, "wkBld", { h }) : tw(P.lang, "wkBldNoH"), sub: `${line(w.mode)} · ${tw(P.lang, "wkHint")}` });
+            return;
+          }
           setHover("regions", hit?.layer === "regions-fill" ? (hit.f.id as string) : undefined);
           setHover("districts", hit?.layer === "districts-fill" ? (hit.f.id as string) : undefined);
           if (!hit) { P.onHover(null); return; }
@@ -237,7 +268,7 @@ export default function MapView(p: Props) {
             P.onHover({ x: e.point.x, y: e.point.y, title: String(hit.f.properties.label), sub: P.areaSub(kind, id) });
           }
         });
-        map.on("mouseout", () => { props.current.onHover(null); setHover("regions", undefined); setHover("districts", undefined); });
+        map.on("mouseout", () => { props.current.onHover(null); setHover("regions", undefined); setHover("districts", undefined); if (map!.getSource("tk")) tkHover(map!, null); });
         // 3D models are drawn by deck.gl: ask it first, then fall back to MapLibre features
         const pickModel = (x: number, y: number) => {
           const o = overlayRef.current?.pickObject({ x, y, radius: 4 });
@@ -246,6 +277,7 @@ export default function MapView(p: Props) {
         map.on("click", e => {
           const P = props.current;
           P.onHover(null);
+          if (P.frozen) return;
           if (P.picking && P.onPlot) { map!.getCanvas().style.cursor = ""; P.onPlot([e.lngLat.lng, e.lngLat.lat]); return; }
           const modelId = pickModel(e.point.x, e.point.y);
           if (modelId) { P.onPoi(modelId); return; }
@@ -253,6 +285,10 @@ export default function MapView(p: Props) {
           if (!hit) return;
           const id = String(hit.f.properties.id);
           if (hit.layer === "pois" || hit.layer === "pois-dot") P.onPoi(id);
+          else if (hit.layer === "tk-bld") {
+            const h = (hit.f.properties as { height_m?: number }).height_m;
+            P.onBuilding?.({ id: hit.f.id ?? null, at: [e.lngLat.lng, e.lngLat.lat], h: h ? Math.round(h) : null });
+          }
           else if (hit.layer === "districts-fill") { if (id !== P.sel.districtId || P.sel.poiId) P.onDistrict(id); }
           else if (hit.layer === "regions-fill") P.onRegion(id);
         });
@@ -308,14 +344,86 @@ export default function MapView(p: Props) {
     const vis = (id: string, on: boolean) => map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
     vis("regions-fill", p.level === "country");
     vis("regions-line", true);
-    vis("districts-fill", p.level !== "country");
+    vis("districts-fill", p.level !== "country" && !p.walk);
+    vis("footprints-fill", !p.walk);
+    vis("footprints-line", !p.walk);
     vis("districts-line", p.level !== "country");
     map.setPaintProperty("districts-fill", "fill-opacity", p.level === "district"
       ? ["case", ["==", ["get", "id"], p.sel.districtId ?? ""], 0, ["boolean", ["feature-state", "hover"], false], 0.45, 0.12]
       : ["case", ["boolean", ["feature-state", "hover"], false], 0.8, 0.55]);
     map.setPaintProperty("regions-line", "line-color", p.level === "country" ? "#FFFFFF" : "#9FB3B0");
     map.setPaintProperty("mask", "fill-opacity", p.level === "country" ? 0.35 : 0.55);
-  }, [ready, p.regions, p.regionLabels, p.districts, p.districtLabels, p.mask, p.footprints, p.level, p.sel.regionId, p.sel.districtId]);
+  }, [ready, p.regions, p.regionLabels, p.districts, p.districtLabels, p.mask, p.footprints, p.level, p.sel.regionId, p.sel.districtId, p.walk]);
+
+  /* ---------- Tashkent at building level ---------- */
+  const walkOn = !!p.walk;
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map) return;
+    if (p.walk) {
+      addTkLayers(map, p.walk.meta, "mask");
+      showTk(map, true);
+      for (const l of map.getStyle().layers) if (l.type === "fill-extrusion" && !l.id.startsWith("tk-") && !l.id.startsWith("xp-")) map.setLayoutProperty(l.id, "visibility", "none");
+      setTkMode(map, p.walk.mode, p.walk.far);
+    } else if (map.getSource("tk")) {
+      tkClear(map);
+      showTk(map, false);
+      for (const l of map.getStyle().layers) if (l.type === "fill-extrusion" && !l.id.startsWith("tk-") && !l.id.startsWith("xp-")) map.setLayoutProperty(l.id, "visibility", "visible");
+    }
+  }, [ready, p.walk]);
+  // turning it on tilts the camera so the buildings and the resident columns read as 3D
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map || !walkOn) return;
+    if (map.getPitch() < 40) map.easeTo({ pitch: p.level === "district" ? 55 : 50, bearing: map.getBearing() || -12, duration: 900 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, walkOn]);
+
+  // a clicked building: routes drawn from the house outwards, posts and names where they end
+  const pinsRef = useRef<Marker[]>([]);
+  const walkSel = p.walkSel;
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map || !map.getSource("tk")) return;
+    for (const m of pinsRef.current) m.remove();
+    pinsRef.current = [];
+    tkSelect(map, walkSel?.id ?? null);
+    tkSet(map, "tk-route", null);
+    tkPosts(map, []);
+    if (!walkSel?.routes) return;
+    const routes = walkSel.routes, ends = Object.values(routes).filter((r): r is Route => !!r);
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let raf = 0;
+    const t0 = performance.now();
+    const step = (now: number) => {
+      const k = reduce ? 1 : Math.min(1, (now - t0) / 900);
+      tkSet(map, "tk-route", routeQuads(routes, 1 - Math.pow(1 - k, 3)));
+      if (k < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    tkPosts(map, ends.map(r => ({ lon: r.site.lon, lat: r.site.lat, h: 120, c: KIND_COLOR[r.site.k] })));
+    pinsRef.current = ends.map(r => {
+      const el = document.createElement("div");
+      el.className = "wk-pin";
+      const dot = document.createElement("i"); dot.style.background = KIND_COLOR[r.site.k];
+      el.append(dot, `${tw(props.current.lang, `wkK_${r.site.k}` as WKey)} · ${tw(props.current.lang, "wkMin", { m: Math.max(1, Math.round(r.d / WALK_SPEED)) })}`);
+      // facilities next to each other would cover each other's names: each kind keeps its own height
+      const lift = { school: -12, kindergarten: -42, clinic: -72 }[r.site.k];
+      return new Marker({ element: el, anchor: "bottom", offset: [0, lift] }).setLngLat([r.site.lon, r.site.lat]).addTo(map);
+    });
+    // come close enough to see the house and where the routes end
+    const pts = [walkSel.at, ...ends.map(r => [r.site.lon, r.site.lat] as [number, number])];
+    const w = Math.min(...pts.map(q => q[0])), e = Math.max(...pts.map(q => q[0])), s = Math.min(...pts.map(q => q[1])), n = Math.max(...pts.map(q => q[1]));
+    const pad = props.current.padding;
+    const cam = map.cameraForBounds([[w, s], [e, n]], { padding: { top: pad.top + 60, bottom: pad.bottom + 150, left: pad.left + 40, right: pad.right + 40 }, maxZoom: 16 });
+    if (cam && cam.zoom != null) map.flyTo({ center: cam.center, zoom: Math.max(14, Math.min(16, cam.zoom - 0.3)), pitch: 58, bearing: map.getBearing(), duration: reduce ? 0 : 1400, essential: true });
+    return () => cancelAnimationFrame(raf);
+  }, [ready, walkSel]);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map || !map.getSource("tk")) return;
+    tkSet(map, "tk-catch", p.walkCatch ?? null);
+  }, [ready, p.walkCatch]);
 
   /* ---------- housing plot ---------- */
   useEffect(() => {
@@ -346,7 +454,8 @@ export default function MapView(p: Props) {
     (map.getSource("poi-sel") as GeoJSONSource).setData({ type: "FeatureCollection", features: sel ? [sel] : [] });
   }, [ready, feats, p.sel.poiId, p.lang, p.level]);
 
-  const showModels = zoom >= MODEL_ZOOM && !!p.models;
+  // with the city buildings on, the facility models would crowd them: the pins stay
+  const showModels = zoom >= MODEL_ZOOM && !!p.models && !p.frozen && !p.walk;
   useEffect(() => {
     const map = mapRef.current;
     if (!ready || !map) return;
