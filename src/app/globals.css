@@ -541,7 +541,7 @@ button.btn-ghost { background: var(--paper); font-family: inherit; cursor: point
 .p-acts .btn-sm { margin-top: 0; }
 a.btn-ghost { background: var(--paper); }
 .pick-hint { position: absolute; z-index: 5; top: 72px; left: calc(50% + var(--panel-w) / 2); transform: translateX(-50%); max-width: min(440px, calc(100vw - 32px)); padding: 10px 16px; border-radius: 999px; background: var(--ink); color: #fff; font-size: 13.5px; box-shadow: var(--shadow); pointer-events: none; }
-@media (max-width: 760px) { .pick-hint { left: 50%; top: 64px; border-radius: 14px; } }
+@media (max-width: 760px) { .pick-hint { left: 50%; top: 164px; border-radius: 14px; } }
 .sim-out > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
 .sim-out dt { font-size: 13px; color: var(--ink-2); }
 .sim-out dd { margin: 0; font-size: 18px; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
