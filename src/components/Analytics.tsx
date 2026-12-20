@@ -738,8 +738,9 @@ export function NewHousing({ lang, data, id, regionId, name, sim, facData = null
   const me = useMemo(() => profile(data, id), [data, id]);
   const reg = useMemo(() => profile(data, regionId), [data, regionId]);
   if (!shares || !hh) return null;
-  const pps = me.pupilsPerSchool ?? reg.pupilsPerSchool;
-  const cov = me.preschoolCoverage ?? reg.preschoolCoverage;
+  // region averages from SIAT, the same level as the preschool average below and the sources listed
+  const pps = reg.pupilsPerSchool ?? me.pupilsPerSchool;
+  const cov = reg.preschoolCoverage ?? me.preschoolCoverage;
   const kgKids = latest(v?.preschoolKids?.[regionId]);
   const kgN = latest(v?.preschools?.[regionId]);
   const kgAvg = kgKids && kgN && kgN.value > 0 ? kgKids.value / kgN.value : null;
@@ -754,7 +755,7 @@ export function NewHousing({ lang, data, id, regionId, name, sim, facData = null
   const nSchools = schoolEq != null ? Math.round(schoolEq) : 0;
   const nKg = kgEq != null ? Math.round(kgEq) : 0;
   const objects = nSchools + nKg;
-  const verdict: Verdict | null = schoolEq == null && kgEq == null ? null : objects === 0 ? "ok" : objects === 1 ? "cond" : "no";
+  const verdict: Verdict | null = flats <= 0 || (schoolEq == null && kgEq == null) ? null : objects === 0 ? "ok" : objects === 1 ? "cond" : "no";
   // the most flats that still need no new facility (each share stays under half of an average one)
   const caps = [
     pps && pps.value > 0 && shares.s6_17 > 0 ? (0.5 * pps.value) / (perFlat * shares.s6_17) : null,
@@ -765,7 +766,7 @@ export function NewHousing({ lang, data, id, regionId, name, sim, facData = null
   const mw = kw != null ? (flats * kw) / 1000 : null;
   const round = (x: number) => (x >= 100 ? Math.round(x / 10) * 10 : Math.round(x));
   // places are rounded to tens: the estimate is not more precise than that
-  const places = (x: number) => Math.max(10, Math.round(x / 10) * 10);
+  const places = (x: number) => (x <= 0 ? 0 : Math.max(10, Math.round(x / 10) * 10));
   const near = sim?.plot && sim.nearby ? sim.nearby : null;
   const grow = near && near.school > 0 && pps ? kids / (near.school * pps.value) : null;
   const city = regionId === CAPITAL ? facData?.city : null;
@@ -776,6 +777,7 @@ export function NewHousing({ lang, data, id, regionId, name, sim, facData = null
     // a static copy at document width, off screen, so the panel does not move while the PDF is made
     const wrap = document.createElement("div");
     wrap.style.cssText = "position:fixed;left:-10000px;top:0;width:720px;background:#fff";
+    wrap.setAttribute("aria-hidden", "true");
     const copy = ref.current.cloneNode(true) as HTMLElement;
     copy.classList.add("pdf-on");
     copy.removeAttribute("id");
@@ -784,8 +786,9 @@ export function NewHousing({ lang, data, id, regionId, name, sim, facData = null
     document.body.appendChild(wrap);
     try {
       const { downloadPdf } = await import("./exportFiles");
-      const d = new Date().toISOString().slice(0, 10);
-      await downloadPdf(copy, `Shahar-${name.replace(/[\\/:*?"<>|]+/g, "").replace(/\s+/g, "-")}-${d}.pdf`, `${d}  ·  siat.stat.uz`);
+      const now = new Date();
+      const d = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+      await downloadPdf(copy, `Shahar-${name.replace(/[\\/:*?"<>|]+/g, "").replace(/\s+/g, "-")}-${d}.pdf`, `${d}  ·  siat.stat.uz, OpenStreetMap, ${POWER_NORM.doc[lang]}`);
     } finally {
       wrap.remove();
       setBusy(false);
@@ -830,14 +833,14 @@ export function NewHousing({ lang, data, id, regionId, name, sim, facData = null
               </button>
             </div>
           </div>
-          {sim.picking ? <p className="small" role="status">{ta(lang, "simPickHint")}</p>
+          {sim.picking ? <p className="small no-pdf" role="status">{ta(lang, "simPickHint")}</p>
             : near ? (
               <>
                 <p className="small">{ta(lang, "simNear", { r: fmt(lang, PLOT_KM, 1), s: near.school, k: near.kindergarten, c: near.clinic + near.hospital })}</p>
                 {grow != null ? <p className="small">{ta(lang, "simNearGrow", { g: pct(lang, grow) })}</p>
                   : near.school === 0 && kids > 0 ? <p className="small">{ta(lang, "simNearNone", { r: fmt(lang, PLOT_KM, 1) })}</p> : null}
               </>
-            ) : <p className="muted small">{ta(lang, "simNoPlot")}</p>}
+            ) : <p className="muted small">{ta(lang, "simNoPlot", { r: fmt(lang, PLOT_KM, 1) })}</p>}
         </div>
       )}
 
@@ -851,7 +854,7 @@ export function NewHousing({ lang, data, id, regionId, name, sim, facData = null
         </div>
         <div>
           <dt>{nb(ta(lang, "simPre"))}</dt><dd>{fmt(lang, round(pre))}</dd>
-          {cov && preNeed != null && <span className="pp-cmp">{ta(lang, "simPreSub", { n: fmt(lang, places(preNeed)), c: pct(lang, cov.value) })}</span>}
+          {cov && preNeed != null && <span className="pp-cmp">{ta(lang, "simPreSub", { n: fmt(lang, places(preNeed)), c: pct(lang, Math.min(1, cov.value)) })}</span>}
           {kgEq != null && kgAvg && <span className="pp-cmp">{kgEq < 1
             ? ta(lang, "simKgEq", { p: pct(lang, kgEq), n: fmt(lang, Math.round(kgAvg)) })
             : ta(lang, "simKgEqN", { x: fmt(lang, kgEq, 1), n: fmt(lang, Math.round(kgAvg)) })}</span>}
