@@ -845,12 +845,16 @@ export function NewHousing({ lang, data, id, regionId, name, sim, facData = null
         <div><dt>{ta(lang, "simResidents")}</dt><dd>{fmt(lang, round(residents))}</dd></div>
         <div>
           <dt>{nb(ta(lang, "simKids"))}</dt><dd>{fmt(lang, round(kids))}</dd>
-          {pps && pps.value > 0 && <span className="pp-cmp">{ta(lang, "simKidsSub", { p: pct(lang, kids / pps.value), n: fmt(lang, pps.value) })}</span>}
+          {schoolEq != null && pps && <span className="pp-cmp">{schoolEq < 1
+            ? ta(lang, "simKidsSub", { p: pct(lang, schoolEq), n: fmt(lang, pps.value) })
+            : ta(lang, "simKidsSubN", { x: fmt(lang, schoolEq, 1), n: fmt(lang, pps.value) })}</span>}
         </div>
         <div>
           <dt>{nb(ta(lang, "simPre"))}</dt><dd>{fmt(lang, round(pre))}</dd>
           {cov && preNeed != null && <span className="pp-cmp">{ta(lang, "simPreSub", { n: fmt(lang, places(preNeed)), c: pct(lang, cov.value) })}</span>}
-          {kgEq != null && kgAvg && <span className="pp-cmp">{ta(lang, "simKgEq", { p: pct(lang, kgEq), n: fmt(lang, Math.round(kgAvg)) })}</span>}
+          {kgEq != null && kgAvg && <span className="pp-cmp">{kgEq < 1
+            ? ta(lang, "simKgEq", { p: pct(lang, kgEq), n: fmt(lang, Math.round(kgAvg)) })
+            : ta(lang, "simKgEqN", { x: fmt(lang, kgEq, 1), n: fmt(lang, Math.round(kgAvg)) })}</span>}
         </div>
         {mw != null && kw != null && (
           <div>
